@@ -156,6 +156,10 @@ impl AudioDevice<super::Native> {
     ) -> Result<Option<super::StatusNotifications>, Error> {
         self.transport.status_notifications(dma)
     }
+    /// The controller and slot this device answers on, for logs.
+    pub fn location(&self) -> alloc::string::String {
+        self.transport.location()
+    }
 }
 
 impl<T: Transport> AudioDevice<T> {
@@ -226,6 +230,12 @@ impl<T: Transport> AudioDevice<T> {
         p.queued_playback = self.output.queued();
         p.queued_capture = self.input.queued();
         p
+    }
+    /// Interleaved playback PCM accepted by `write_playback` and not yet
+    /// packed into a submitted packet: what a continuous producer tops up
+    /// to stay ahead of the packets that complete.
+    pub fn queued_playback_bytes(&self) -> usize {
+        self.output_pcm.len()
     }
     fn ready(&self) -> Result<(), Error> {
         self.transport.validate()?;

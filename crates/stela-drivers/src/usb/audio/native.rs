@@ -112,6 +112,15 @@ impl Native {
             Direction::Capture => &mut self.capture,
         }
     }
+
+    /// The controller's location and this device's slot, for logs. A
+    /// controller borrowed elsewhere at that moment leaves just the slot.
+    pub(super) fn location(&self) -> alloc::string::String {
+        match self.shared.try_borrow() {
+            Ok(controller) => alloc::format!("{} slot {:?}", controller.location, self.id),
+            Err(_) => alloc::format!("USB slot {:?}", self.id),
+        }
+    }
 }
 impl Control for Native {
     fn control(&mut self, request: [u8; 8], out: &[u8]) -> Result<Vec<u8>, BlockError> {

@@ -1935,6 +1935,7 @@ pub unsafe fn open(
     }
     let host_audio = super::audio::HostAudio::first(
         core::mem::take(&mut devices.hda_hosts),
+        core::mem::take(&mut devices.audio),
         root,
         handoff.clock,
     );

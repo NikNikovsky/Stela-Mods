@@ -45,6 +45,81 @@ pub fn frames_to_s16le(frames: &[[i32; CHANNELS]], out: &mut [u8]) -> usize {
     count * FRAME_BYTES
 }
 
+/// Converts MSB-aligned 32-bit stereo frames into interleaved little-endian
+/// PCM for a USB audio playback format: `channels` channels of `subslot`
+/// bytes each (2, 3 or 4), the USB Audio Type I layout, where a sample keeps
+/// the frame's most significant bytes. A one-channel format gets the average
+/// of left and right; channels after the second stay silent.
+///
+/// Returns the number of PCM bytes written into `out`: whole frames only, so
+/// 0 for an unsupported layout or an `out` too small for one frame.
+pub fn frames_to_pcm(
+    frames: &[[i32; CHANNELS]],
+    channels: usize,
+    subslot: usize,
+    out: &mut [u8],
+) -> usize {
+    if channels == 0 || !(2..=4).contains(&subslot) {
+        return 0;
+    }
+    let frame_bytes = channels * subslot;
+    let count = frames.len().min(out.len() / frame_bytes);
+    for (frame, slot) in frames[..count]
+        .iter()
+        .zip(out.chunks_exact_mut(frame_bytes))
+    {
+        let mono = ((i64::from(frame[0]) + i64::from(frame[1])) / 2) as i32;
+        for (channel, sample) in slot.chunks_exact_mut(subslot).enumerate() {
+            let value = match (channels, channel) {
+                (1, _) => mono,
+                (_, 0) => frame[0],
+                (_, 1) => frame[1],
+                _ => 0,
+            };
+            sample.copy_from_slice(&value.to_le_bytes()[4 - subslot..]);
+        }
+    }
+    count * frame_bytes
+}
+
+/// Frames a USB device's queue keeps ahead of its packets: silence tops it
+/// up to this while the guest is quiet (40 ms at 48 kHz).
+pub const USB_LEAD_FRAMES: usize = RATE as usize / 25;
+
+/// Frames a USB device's queue may hold before the guest's newest frames are
+/// dropped, so a device clock slower than the guest's cannot grow the delay
+/// without bound (200 ms at 48 kHz).
+pub const USB_MAX_FRAMES: usize = RATE as usize / 5;
+
+/// Whether the guest's newest frames join a USB device's queue that already
+/// holds `queued` frames: past [`USB_MAX_FRAMES`] they are dropped instead.
+pub fn usb_takes_guest_frames(queued: usize) -> bool {
+    queued <= USB_MAX_FRAMES
+}
+
+/// Silent frames that top a USB device's queue of `queued` frames up to
+/// [`USB_LEAD_FRAMES`], so its continuous stream never runs dry.
+pub fn usb_silence_frames(queued: usize) -> usize {
+    USB_LEAD_FRAMES.saturating_sub(queued)
+}
+
+/// The order a USB device's formats are tried in, as indexes into
+/// `formats`, each given as (playback, channels, bytes per sample): only
+/// playback formats of 1 to 8 channels in 2-, 3- or 4-byte samples, stereo
+/// first, then smaller samples, then descriptor order.
+pub fn usb_format_order(formats: &[(bool, u8, u8)]) -> alloc::vec::Vec<usize> {
+    let mut order: alloc::vec::Vec<(bool, u8, usize)> = formats
+        .iter()
+        .enumerate()
+        .filter(|&(_, &(playback, channels, subslot))| {
+            playback && (1..=8).contains(&channels) && (2..=4).contains(&subslot)
+        })
+        .map(|(index, &(_, channels, subslot))| (channels != 2, subslot, index))
+        .collect();
+    order.sort_unstable();
+    order.into_iter().map(|(_, _, index)| index).collect()
+}
+
 /// One contiguous ring-buffer transfer segment (never wraps past `ring_bytes`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Segment {
@@ -243,6 +318,98 @@ mod tests {
         assert_eq!(i16::from_le_bytes([out[2], out[3]]), i16::MIN);
         assert_eq!(i16::from_le_bytes([out[4], out[5]]), 0x1234);
         assert_eq!(i16::from_le_bytes([out[6], out[7]]), -0x0100);
+    }
+
+    #[test]
+    fn usb_pcm_16bit_stereo_matches_the_hd_audio_conversion() {
+        let frames = [
+            [0x7fff_0000u32 as i32, 0x8000_0000u32 as i32],
+            [0x1234_5600u32 as i32, -0x0100_0000i32],
+        ];
+        let mut hda = [0u8; 8];
+        let mut usb = [0u8; 8];
+        assert_eq!(frames_to_s16le(&frames, &mut hda), 8);
+        assert_eq!(frames_to_pcm(&frames, 2, 2, &mut usb), 8);
+        assert_eq!(usb, hda);
+    }
+
+    #[test]
+    fn usb_pcm_keeps_the_most_significant_bytes() {
+        let frames = [[0x1122_3344, 0x5566_7788]];
+        let mut three = [0u8; 6];
+        assert_eq!(frames_to_pcm(&frames, 2, 3, &mut three), 6);
+        assert_eq!(three, [0x33, 0x22, 0x11, 0x77, 0x66, 0x55]);
+        let mut four = [0u8; 8];
+        assert_eq!(frames_to_pcm(&frames, 2, 4, &mut four), 8);
+        assert_eq!(four, [0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0x66, 0x55]);
+    }
+
+    #[test]
+    fn usb_pcm_mixes_mono_and_silences_extra_channels() {
+        let frames = [[1000 << 16, 3000 << 16]];
+        let mut mono = [0u8; 2];
+        assert_eq!(frames_to_pcm(&frames, 1, 2, &mut mono), 2);
+        assert_eq!(i16::from_le_bytes(mono), 2000);
+        let mut six = [0xffu8; 12];
+        assert_eq!(frames_to_pcm(&frames, 6, 2, &mut six), 12);
+        assert_eq!(i16::from_le_bytes([six[0], six[1]]), 1000);
+        assert_eq!(i16::from_le_bytes([six[2], six[3]]), 3000);
+        assert!(six[4..].iter().all(|&byte| byte == 0));
+    }
+
+    #[test]
+    fn usb_pcm_mixes_full_scale_mono_without_overflow() {
+        let frames = [[i32::MAX, i32::MAX], [i32::MIN, i32::MIN]];
+        let mut out = [0u8; 8];
+        assert_eq!(frames_to_pcm(&frames, 1, 4, &mut out), 8);
+        assert_eq!(
+            i32::from_le_bytes([out[0], out[1], out[2], out[3]]),
+            i32::MAX
+        );
+        assert_eq!(
+            i32::from_le_bytes([out[4], out[5], out[6], out[7]]),
+            i32::MIN
+        );
+    }
+
+    #[test]
+    fn usb_pcm_writes_whole_frames_only() {
+        let frames = [[1 << 16, 2 << 16], [3 << 16, 4 << 16]];
+        let mut short = [0u8; 7];
+        assert_eq!(frames_to_pcm(&frames, 2, 2, &mut short), 4);
+        let mut out = [0u8; 16];
+        assert_eq!(frames_to_pcm(&frames, 2, 1, &mut out), 0);
+        assert_eq!(frames_to_pcm(&frames, 2, 5, &mut out), 0);
+        assert_eq!(frames_to_pcm(&frames, 0, 2, &mut out), 0);
+    }
+
+    #[test]
+    fn usb_formats_try_stereo_first_then_smaller_samples() {
+        let formats = [
+            (true, 2, 3),  // 0: stereo, 24-bit
+            (false, 2, 2), // 1: capture, never tried
+            (true, 1, 2),  // 2: mono, 16-bit
+            (true, 2, 2),  // 3: stereo, 16-bit
+            (true, 6, 2),  // 4: 5.1, 16-bit
+            (true, 2, 1),  // 5: 8-bit samples, not fed
+            (true, 10, 2), // 6: too many channels
+            (true, 2, 4),  // 7: stereo, 32-bit
+        ];
+        assert_eq!(usb_format_order(&formats), [3, 0, 7, 2, 4]);
+        assert!(usb_format_order(&[(false, 2, 2)]).is_empty());
+    }
+
+    #[test]
+    fn usb_queue_keeps_a_lead_of_silence_and_caps_the_delay() {
+        assert_eq!(USB_LEAD_FRAMES, 1920);
+        assert_eq!(USB_MAX_FRAMES, 9600);
+        assert_eq!(usb_silence_frames(0), USB_LEAD_FRAMES);
+        assert_eq!(usb_silence_frames(1000), 920);
+        assert_eq!(usb_silence_frames(USB_LEAD_FRAMES), 0);
+        assert_eq!(usb_silence_frames(USB_MAX_FRAMES), 0);
+        assert!(usb_takes_guest_frames(0));
+        assert!(usb_takes_guest_frames(USB_MAX_FRAMES));
+        assert!(!usb_takes_guest_frames(USB_MAX_FRAMES + 1));
     }
 
     #[test]
