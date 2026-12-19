@@ -53,6 +53,7 @@ pub mod gpu_requests;
 pub mod gpu_status;
 pub mod guarded_stacks;
 pub mod guest_bluetooth;
+pub mod guest_network;
 pub mod guest_screen;
 pub mod guest_session;
 pub mod guest_timeouts;

@@ -748,6 +748,10 @@ pub struct GuestNetwork {
     /// Reports since the host adapter's state was last logged for a guest
     /// that sends and receives nothing ([`Self::report`]).
     silent_reports: u32,
+    /// The counters' totals at the last report, so the report tells a guest
+    /// that sent and got nothing back since then
+    /// (`stela_boot_core::guest_network::starved`).
+    reported: stela_boot_core::guest_network::Totals,
     /// The host adapter's carrier when last looked at, `None` before the
     /// first look ([`Self::carrier`]).
     carrier: Option<bool>,
@@ -870,6 +874,7 @@ impl GuestNetwork {
             unsent: alloc::collections::VecDeque::new(),
             retargeted: false,
             silent_reports: 0,
+            reported: Default::default(),
             carrier: None,
             carrier_checked: 0,
             facts: Default::default(),
@@ -919,10 +924,12 @@ impl GuestNetwork {
                 let moved = self.link.retarget(message);
                 output::arguments(format_args!(
                     "GUEST NETWORK receive signal {} processor apic={apic:#x} vector={:#x}\n",
+                    // Only a driver with a writable MSI-X entry (virtio)
+                    // moves it; any other keeps its signal unchanged.
                     if moved {
                         "moved to"
                     } else {
-                        "stays: no MSI-X entry for"
+                        "stays where it was: the adapter's driver did not move it to"
                     },
                     super::interrupts::NETWORK_VECTOR
                 ));
@@ -990,12 +997,18 @@ impl GuestNetwork {
             counters.malformed
         ));
         // Frames the host adapter gave, delivered or dropped at the guest's
-        // filter or full queue (`oversized` counts both ways).
-        let given = counters.to_guest + counters.filtered + counters.overflowed;
+        // filter or full queue (`oversized` counts both ways), compared with
+        // the last report's: on the totals alone, the frames the filter
+        // dropped before the guest's link came up hid every later stall.
+        let now = stela_boot_core::guest_network::Totals {
+            to_host: counters.to_host,
+            given: counters.to_guest + counters.filtered + counters.overflowed,
+        };
+        let before = core::mem::replace(&mut self.reported, now);
         let what = if self.carrier == Some(false) {
             "has no link"
-        } else if counters.to_host != 0 && given == 0 {
-            "gave the guest no frame"
+        } else if stela_boot_core::guest_network::starved(before, now) {
+            "gave the guest no frame since the last report"
         } else {
             self.silent_reports = 0;
             return;
