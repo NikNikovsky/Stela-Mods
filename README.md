@@ -3,6 +3,8 @@
   Stela
 </h1>
 
+[![AI Slop Inside](https://sladge.net/badge.svg)](https://sladge.net)
+
 A translation-based Apple Silicon layer for x86-64 PCs. It is a UEFI boot
 program with an arm64-to-x86-64 translator, a Metal driver for NVIDIA GPUs and
 a model of Apple silicon hardware. Stela currently presents itself as an M2 Mac mini.
@@ -12,7 +14,7 @@ a model of Apple silicon hardware. Stela currently presents itself as an M2 Mac 
 >
 > | Mod | What it does | Status |
 > |---|---|---|
-> | 🔊 **Audio bridge** | Plays macOS's sound through the PC's own HD Audio: line-out, speakers or headphones | 🧪 In [test build 5](https://github.com/reece-builds/Stela-Mods/releases/tag/v0.5.104). A tester's log shows macOS's sound reaching the sound chip, and a tester reports hearing it in a virtual machine, but nobody has heard it on a real PC yet |
+> | 🔊 **Audio bridge** | Plays macOS's sound through the PC's own HD Audio: line-out, speakers or headphones | 🧪 In [test build 5](https://github.com/reece-builds/Stela-Mods/releases/tag/v0.5.104). One tester was able to hear audio on a physical machine in this build |
 > | ⏰ **Sound chip wake-up** | Starts an onboard sound chip that the PC's firmware left asleep, the way Linux does. It fixes `HD Audio native: Pci(PowerNotReady)` | 🧪 In [test build 5](https://github.com/reece-builds/Stela-Mods/releases/tag/v0.5.104) |
 > | 🔵 **Raptor Lake sound fix** | Lets Intel 600 and 700-series sound chips start. Made by [justpainful](https://github.com/justpainful) | 🧪 In [test build 5](https://github.com/reece-builds/Stela-Mods/releases/tag/v0.5.104) |
 > | 🌙 **Newer Intel wake-up** | The same wake-up for newer Intel sound chips (6th-gen Core and up), done gently: it only powers the chip on and turns on its memory access, like Linux, and leaves the chip alone if something is using it | 🧪 In [test build 5](https://github.com/reece-builds/Stela-Mods/releases/tag/v0.5.104) |
@@ -26,7 +28,7 @@ a model of Apple silicon hardware. Stela currently presents itself as an M2 Mac 
 > [!TIP]
 > **🏆 Testers hall of fame**
 > - [**FASTDROPX**](https://github.com/FASTDROPX): the first real-hardware test, on test build 1. Their boot log found the bug that stopped Stela's sound chip from starting.
-> - [**NikNikovsky**](https://github.com/NikNikovsky): tested on an RTX 3070 with an Intel 600-series board. Their test build 3 log showed the Intel sound chip check that justpainful's fix covers.
+> - [**NikNikovsky**](https://github.com/NikNikovsky): tested on an RTX 3070 with an Intel 600-series board. Their test build 3 log showed the Intel sound chip check that justpainful's fix covers. Heard audio on a physical machine with test build 5.
 > - [**FlookyPupper**](https://github.com/FlookyPupper): tested test build 3 on a Ryzen 5 5600GT with an RTX 3060. Their log led to the AMD sound fix and the clearer sound errors.
 > - [**Libra2393**](https://github.com/Libra2393): tested test build 4 on an RTX 3070 with an Intel Z690 board. Their log was the first to show macOS's sound reaching a PC's sound chip, thanks to the fork's wake-up fix.
 > - [**alpsat0x**](https://github.com/alpsat0x): tested test build 4 with a wireless USB headset on an RTX 4090, which led to USB headset sound in test build 5.
