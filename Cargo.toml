@@ -60,7 +60,7 @@ exclude = ["crates/stela-boot", "crates/stela-mesa", "third_party/smoltcp"]
 resolver = "2"
 
 [workspace.package]
-version = "0.5.0"
+version = "0.5.105"
 edition = "2024"
 license = "GPL-2.0-or-later"
 repository = "https://github.com/tylertms/Stela"
