@@ -1111,7 +1111,15 @@ impl Realtek {
         &mut self,
         mut take: impl FnMut(&[u8]) -> T,
     ) -> Result<Option<T>, LinkError> {
-        self.update_link()?;
+        // Fast path: skip link-update work when cache is fresh.
+        let now = self.clock.now();
+        if self
+            .link
+            .last_phy_poll
+            .is_none_or(|last| now.wrapping_sub(last) >= NBASE_LINK_POLL_US)
+        {
+            self.update_link()?;
+        }
         let frame = self.receive.receive_with(&mut take);
         if frame.is_some() {
             self.leave_multiple_fetch();
