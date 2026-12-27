@@ -838,7 +838,7 @@ pub(super) fn set_receive_core(apic: u64) {
 
 /// Frames read from the host adapter in one service turn at most, outside
 /// the devices' lock: the rest wait in the adapter's ring.
-const RECEIVE_BURST: usize = 16;
+const RECEIVE_BURST: usize = 8;
 
 impl GuestNetwork {
     /// The first adapter left in `links` with carrier now, else the first
@@ -1049,9 +1049,9 @@ impl GuestNetwork {
             return;
         }
         // Rate-limit polling: network service can run very often; each poll
-        // touches NIC MMIO. 4ms balances throughput and CPU/lock contention.
+        // touches NIC MMIO. 16ms avoids starving guest when each poll is 7ms+.
         let now = output::now();
-        if self.last_receive != 0 && output::millis_since(self.last_receive) < 4 {
+        if self.last_receive != 0 && output::millis_since(self.last_receive) < 16 {
             return;
         }
         self.last_receive = now;
@@ -1080,13 +1080,10 @@ impl GuestNetwork {
         }
         if !got {
             // Idle backoff to avoid starving guest/host when NIC is quiet.
-            self.last_receive = now.saturating_add(8);
-        } else if self.received.len() >= RECEIVE_BURST {
-            // More likely pending: poll again soon, but not immediately.
-            self.last_receive = now;
+            self.last_receive = now.saturating_add(32);
         } else {
-            // Got some frames: normal base interval is enough.
-            self.last_receive = now;
+            // Got frames: yield time to guest before next MMIO poll.
+            self.last_receive = now.saturating_add(8);
         }
     }
 
