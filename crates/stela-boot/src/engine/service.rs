@@ -210,6 +210,9 @@ impl Service {
             let durable = nor.finish();
             super::bundle_repair::stored(&durable);
         }
+        // Persist translation cache at quiescent stop (runtime writer step is
+        // disabled to avoid long stalls). This keeps cache progress across boots.
+        super::translations::write();
         #[cfg(feature = "nvk")]
         super::gpu::gate::stop(|| self.devices.serve(|devices| devices.stop_gpu_gates()));
     }

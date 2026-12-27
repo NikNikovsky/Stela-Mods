@@ -1353,6 +1353,9 @@ impl<H: Host, D: Devices> Machine<H, D> {
     /// which no longer stamps it. Its samples give the exit a stamped tail
     /// of the entry it holds now ([`Self::relink_stamped`]).
     pub(super) fn promote_hot_exits(&mut self) {
+        if self.cell_samples.is_empty() {
+            return;
+        }
         let code = Arc::clone(&self.code);
         let mut cache = code.cache_at(board::LockSite::Link);
         let mut samples = core::mem::take(&mut self.cell_samples);

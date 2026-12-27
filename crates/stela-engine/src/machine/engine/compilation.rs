@@ -528,6 +528,11 @@ impl<H: Host, D: Devices> Machine<H, D> {
             }
             None => {}
         }
+        // Another PE may have inserted the same target after the unlocked
+        // check above; avoid taking the page lock in that case.
+        if self.target_entry(pc, index).is_none() {
+            return false;
+        }
         if !code.blocks.record(index).remember() {
             board::Events::count(&code.events.targets_deferred);
             return false;
@@ -1371,8 +1376,9 @@ impl<H: Host, D: Devices> Machine<H, D> {
             .blocks
             .recovery()
             .insert(slot, compiled.clone().installed());
-        let mut cache = shared.page_at(physical, board::LockSite::Install);
+        // Census is stats-only; keep it out of the install shard critical section.
         self.census_installed(pc, physical, variant, installed_bytes, instructions);
+        let mut cache = shared.page_at(physical, board::LockSite::Install);
         // Another PE installed the block meanwhile: the first install wins,
         // and this one's code stays unreachable until its part goes.
         if let Some(held) = cache.index.get(&shared.blocks, pc, physical, id) {

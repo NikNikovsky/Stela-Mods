@@ -848,7 +848,8 @@ impl Host for BareHost<'_> {
 
     fn poll_interrupt(&mut self) -> bool {
         crate::native_mmio::shootdown::service();
-        crate::output::send_queued();
+        // Serial/log queue draining is handled by service/log flush paths.
+        // Doing it here couples poll/wait latency to UART/storage output.
         // SAFETY: as in the wait above: only the NOP's boundary takes a
         // pending interrupt.
         unsafe { asm!("sti", "nop", "cli", options(nomem, nostack)) };

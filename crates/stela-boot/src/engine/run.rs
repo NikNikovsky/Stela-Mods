@@ -1374,6 +1374,11 @@ pub(super) fn report_drained<H: Host>(
         output::arguments(format_args!("USB transfer port={port} {line}\n"));
     }
     for (port, line) in drained.usb_host {
+        // Routine successful TRB completions/control SETUP chatter flood the log
+        // and cost CPU on slow boots; keep unusual completions/errors.
+        if line.contains("completion 1, residual 0") || line.contains(" SETUP [") {
+            continue;
+        }
         output::arguments(format_args!("XHCI port={port} {line}\n"));
     }
 

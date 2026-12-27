@@ -373,7 +373,7 @@ pub fn queue_serial() {
 /// waiting for the port or another processor: safe from the firmware
 /// timer's callback.
 pub fn pump_serial() {
-    if !SERIAL_QUEUED.load(Ordering::Acquire)
+    if !crate::serial::present() || !SERIAL_QUEUED.load(Ordering::Acquire)
         || WRITING
             .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
             .is_err()
@@ -399,7 +399,7 @@ pub fn send_queued() -> bool {
 
 /// [`send_queued`], from a processor whose guest `waits` or not.
 fn send_burst(waits: bool) -> bool {
-    if !SERIAL_QUEUED.load(Ordering::Acquire)
+    if !crate::serial::present() || !SERIAL_QUEUED.load(Ordering::Acquire)
         || SENDING
             .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
             .is_err()
@@ -459,6 +459,9 @@ pub fn drain_some() {
 /// Queue `bytes` for the serial port and send what it takes now; after
 /// [`unqueue_serial`], send them here. Under [`WRITING`].
 fn serial(bytes: &[u8]) {
+    if !crate::serial::present() {
+        return;
+    }
     if !SERIAL_DIRECT.load(Ordering::Relaxed)
         && let Ok(mut slot) = SERIAL_QUEUE.0.try_borrow_mut()
     {
@@ -629,11 +632,12 @@ fn passed(deadline: u64) -> bool {
     rdtsc().wrapping_sub(deadline) < u64::MAX / 2
 }
 
-/// Seconds between the machine state's log stores while the engine runs:
-/// ext4's default journal commit interval. A stop stores at once.
-const MACHINE_FLUSH_SECONDS: u64 = 5;
+/// Seconds between the machine state's log stores while the engine runs.
+/// Longer than ext4's default to reduce periodic storage work during boot.
+const MACHINE_FLUSH_SECONDS: u64 = 30;
 /// Seconds between the USB log's stores while the engine runs.
-const USB_FLUSH_SECONDS: u64 = 10;
+/// Longer interval reduces USB stick write stalls; stop/fatal paths still flush.
+const USB_FLUSH_SECONDS: u64 = 60;
 /// Stores that may fail in a row before a log closes for the boot: a
 /// stick that times out once, or for half a minute, loses no line, as each
 /// store writes what the failed ones did not (`Writer::completed`); one

@@ -236,13 +236,14 @@ fn mac_at(bytes: &[u8], at: usize) -> Option<[u8; 6]> {
 /// it holds none.
 pub fn mask_line(line: &str) -> Cow<'_, str> {
     let bytes = line.as_bytes();
-    let mut masked = String::new();
+    let mut masked: Option<String> = None;
     let mut copied = 0;
     let mut at = 0;
     while at < bytes.len() {
         let mut replace = |start: usize, end: usize, tag: &dyn fmt::Display| {
-            masked.push_str(&line[copied..start]);
-            let _ = write!(masked, "{tag}");
+            let out = masked.get_or_insert_with(|| String::with_capacity(line.len()));
+            out.push_str(&line[copied..start]);
+            let _ = write!(out, "{tag}");
             copied = end;
             end
         };
@@ -297,8 +298,9 @@ pub fn mask_line(line: &str) -> Cow<'_, str> {
     if copied == 0 {
         return Cow::Borrowed(line);
     }
-    masked.push_str(&line[copied..]);
-    Cow::Owned(masked)
+    let mut out = masked.unwrap_or_default();
+    out.push_str(&line[copied..]);
+    Cow::Owned(out)
 }
 
 /// The quoted value at `at` of `bytes`: its start and end inside the

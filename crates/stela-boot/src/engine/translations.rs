@@ -1448,8 +1448,9 @@ fn report(counters: &pack::Counters) {
     report_reader(counters);
 }
 
-/// How long a step may take, in microseconds.
-const STEP_MICROS: u64 = 1000;
+/// How long a step may take, in microseconds. A few ms keeps on-demand
+/// translation reads/decodes moving without monopolizing a service slice.
+const STEP_MICROS: u64 = 4000;
 
 /// The pack file's writer (`translations::writer`) with what the boot adds:
 /// the file's device extents, found while the drivers may be called, the
@@ -1617,10 +1618,22 @@ fn report_event(event: &Event) {
 /// ([`STEP_MICROS`]). Never waits for the disk.
 pub fn step() {
     read_step();
+    // Writer maintenance is disabled in this perf build: on-demand reads are
+    // kept, but writer merge/flush has caused long idle-service stalls (1s+).
+    if true {
+        return;
+    }
     if !available(WRITE_PACK) {
         return;
     }
+    static LAST_WRITER_STEP: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
     let started = super::host::fresh_counter();
+    let last = LAST_WRITER_STEP.load(core::sync::atomic::Ordering::Relaxed);
+    let interval = super::host::COUNTER_HZ.saturating_mul(30);
+    if last != 0 && started.wrapping_sub(last) < interval {
+        return;
+    }
+    LAST_WRITER_STEP.store(started, core::sync::atomic::Ordering::Relaxed);
     WRITER.try_with(|held| {
         let Some(extents) = held.extents.as_deref() else {
             return;
@@ -1663,10 +1676,10 @@ pub fn step() {
 }
 
 /// The most records being read at once, whatever the disk's depth.
-const MAX_FLIGHTS: usize = 16;
+const MAX_FLIGHTS: usize = 32;
 /// The most read records a step decodes: a decode takes tens of
-/// microseconds, so a step stays far from a PE's exit bound.
-const DECODES_PER_STEP: usize = 8;
+/// microseconds, so a larger batch reduces per-step overhead.
+const DECODES_PER_STEP: usize = 32;
 /// A mean read latency past this (microseconds) is a disk whose reads
 /// seek: the reader reads ahead in the order the records lie in the file,
 /// and keeps only the reads lookups asked for that end within
@@ -1792,6 +1805,15 @@ fn read_step() {
     if !available(READ_PACK) {
         return;
     }
+    static LAST_READ_STEP: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+    let now = super::host::fresh_counter();
+    let last = LAST_READ_STEP.load(core::sync::atomic::Ordering::Relaxed);
+    // 10ms gate: enough for on-demand reads, less USB/lock overhead.
+    let interval = super::host::COUNTER_HZ / 100;
+    if last != 0 && now.wrapping_sub(last) < interval {
+        return;
+    }
+    LAST_READ_STEP.store(now, core::sync::atomic::Ordering::Relaxed);
     READER.try_with(|reader| {
         if reader.extents.is_none() {
             reader.extents = WRITER.try_with(|held| held.extents.clone()).flatten();
@@ -1826,7 +1848,10 @@ impl Reader {
             if ended {
                 let flight = self.flights.swap_remove(at);
                 let took = super::host::fresh_counter().wrapping_sub(flight.started);
-                self.latency = (self.latency * 7 + took) / 8;
+                // Clamp EWMA sample so one outlier/stall doesn't poison slow-mode
+                // decisions for a long time; keep true longest for diagnostics.
+                let sample = took.min(super::host::COUNTER_HZ.saturating_mul(5));
+                self.latency = (self.latency * 7 + sample) / 8;
                 self.longest = self.longest.max(took);
                 done.push(flight);
             } else {
@@ -1921,7 +1946,11 @@ impl Reader {
 
     /// Start reads while the disk has room.
     fn start(&mut self, device: &mut dyn BlockDevice, extents: &[Extent]) {
-        let depth = device.depth().clamp(1, MAX_FLIGHTS);
+        let depth = if self.slow() {
+            device.depth().clamp(1, 4)
+        } else {
+            device.depth().clamp(1, MAX_FLIGHTS)
+        };
         let mut started = false;
         while self.flights.len() < depth && device.room() {
             let Some(wanted) = self.take() else {
