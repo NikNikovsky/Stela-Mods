@@ -768,6 +768,7 @@ pub struct GuestNetwork {
     /// When the guest network opened (`output::now`), the DHCP window's
     /// clock.
     opened: u64,
+    last_receive: u64,
 }
 
 /// Reports between two host adapter state lines while the guest receives
@@ -821,7 +822,7 @@ pub(super) fn report_absent() {
 }
 
 /// How often the host adapter's carrier is looked at for the guest's link.
-const CARRIER_MILLIS: u64 = 100;
+const CARRIER_MILLIS: u64 = 1000;
 
 /// The APIC ID of the core the guest network's receive signal goes to once
 /// the guest's link is up ([`set_receive_core`]); none past 254.
@@ -837,7 +838,7 @@ pub(super) fn set_receive_core(apic: u64) {
 
 /// Frames read from the host adapter in one service turn at most, outside
 /// the devices' lock: the rest wait in the adapter's ring.
-const RECEIVE_BURST: usize = 256;
+const RECEIVE_BURST: usize = 32;
 
 impl GuestNetwork {
     /// The first adapter left in `links` with carrier now, else the first
@@ -881,6 +882,7 @@ impl GuestNetwork {
             facts_reports: 0,
             dhcp: Default::default(),
             opened: output::now(),
+            last_receive: 0,
         })
     }
 
@@ -975,27 +977,16 @@ impl GuestNetwork {
             output::arguments(format_args!("GUEST NETWORK dhcp {line}\n"));
         }
         let counters = self.counters;
-        output::arguments(format_args!(
-            "GUEST NETWORK frames link={} host_link={} to_host={} to_guest={} drops={} \
-             oversized={} filtered={} overflowed={} malformed={}\n",
-            match self.up {
-                Some(true) => "up",
-                Some(false) => "down",
-                None => "unknown",
-            },
-            match self.carrier {
-                Some(true) => "up",
-                Some(false) => "down",
-                None => "unknown",
-            },
-            counters.to_host,
-            counters.to_guest,
-            counters.oversized + counters.filtered + counters.overflowed,
-            counters.oversized,
-            counters.filtered,
-            counters.overflowed,
-            counters.malformed
-        ));
+        let link = match self.up {
+            Some(true) => "up",
+            Some(false) => "down",
+            None => "unknown",
+        };
+        let host_link = match self.carrier {
+            Some(true) => "up",
+            Some(false) => "down",
+            None => "unknown",
+        };
         // Frames the host adapter gave, delivered or dropped at the guest's
         // filter or full queue (`oversized` counts both ways), compared with
         // the last report's: on the totals alone, the frames the filter
@@ -1004,7 +995,24 @@ impl GuestNetwork {
             to_host: counters.to_host,
             given: counters.to_guest + counters.filtered + counters.overflowed,
         };
-        let before = core::mem::replace(&mut self.reported, now);
+        let before = self.reported;
+        let changed = now != before
+            || self.up.is_none()
+            || self.carrier.is_none();
+        if changed {
+            output::arguments(format_args!(
+                "GUEST NETWORK frames link={link} host_link={host_link} to_host={} to_guest={} drops={} \
+                 oversized={} filtered={} overflowed={} malformed={}\n",
+                counters.to_host,
+                counters.to_guest,
+                counters.oversized + counters.filtered + counters.overflowed,
+                counters.oversized,
+                counters.filtered,
+                counters.overflowed,
+                counters.malformed
+            ));
+        }
+        self.reported = now;
         let what = if self.carrier == Some(false) {
             "has no link"
         } else if stela_boot_core::guest_network::starved(before, now) {
@@ -1032,12 +1040,33 @@ impl GuestNetwork {
         if !room || !self.received.is_empty() {
             return;
         }
+        // No point polling RX when the host link is down.
+        if self.carrier == Some(false) {
+            return;
+        }
+        // Guest link explicitly down: avoid RX MMIO churn.
+        if self.up == Some(false) {
+            return;
+        }
+        // Rate-limit polling: network service can run very often; each poll
+        // touches NIC MMIO. 12ms base lowers overhead; idle backoff is longer.
+        let now = output::now();
+        if self.last_receive != 0 && output::millis_since(self.last_receive) < 12 {
+            return;
+        }
+        self.last_receive = now;
+        // Take the host-drivers lock once per service turn and drain a burst.
+        // The previous per-frame lock cycle made network service dominate
+        // host time on slow MMIO NICs.
+        // SAFETY: as in `carrier`.
+        let Some(_root) = (unsafe { RestoreRoot::try_enter(self.link.root) }) else {
+            return;
+        };
+        let mut got = false;
         while self.received.len() < RECEIVE_BURST {
-            let Some(received) = self.link.receive_now() else {
-                break;
-            };
-            match received {
+            match self.link.arrived() {
                 Ok(Some(frame)) => {
+                    got = true;
                     self.facts.inbound(&frame);
                     self.dhcp.inbound(&frame);
                     self.received.push_back(frame);
@@ -1048,6 +1077,10 @@ impl GuestNetwork {
                     break;
                 }
             }
+        }
+        if !got {
+            // Back off harder when idle to reduce MMIO/lock overhead on the hot path.
+            self.last_receive = now.saturating_add(32);
         }
     }
 

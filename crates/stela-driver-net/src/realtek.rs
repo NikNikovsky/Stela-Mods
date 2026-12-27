@@ -559,10 +559,9 @@ impl RuntimeLink {
         if let Some(error) = &self.failure {
             return Err(error.clone());
         }
-        if hw.revision.nbase()
-            && self
-                .last_phy_poll
-                .is_some_and(|last| hw.timer.now().wrapping_sub(last) < NBASE_LINK_POLL_US)
+        if self
+            .last_phy_poll
+            .is_some_and(|last| hw.timer.now().wrapping_sub(last) < NBASE_LINK_POLL_US)
         {
             return Ok(self.status.is_some_and(|status| status & LINK_STATUS != 0));
         }
@@ -615,9 +614,7 @@ impl RuntimeLink {
             return Err(error);
         }
         self.status = Some(status);
-        if hw.revision.nbase() {
-            self.last_phy_poll = Some(hw.timer.now());
-        }
+        self.last_phy_poll = Some(hw.timer.now());
         Ok(status & LINK_STATUS != 0)
     }
 }
@@ -1116,8 +1113,8 @@ impl Realtek {
     ) -> Result<Option<T>, LinkError> {
         self.update_link()?;
         let frame = self.receive.receive_with(&mut take);
-        self.leave_multiple_fetch();
         if frame.is_some() {
+            self.leave_multiple_fetch();
             self.note_rx_progress();
             return Ok(frame);
         }
@@ -1134,11 +1131,14 @@ impl Realtek {
             self.link.last_phy_poll = None;
             self.update_link()?;
         }
-        let frame = self.receive.receive_with(&mut take);
-        self.leave_multiple_fetch();
-        if frame.is_some() {
-            self.note_rx_progress();
-            return Ok(frame);
+        // Avoid a second ring/MMIO pass when nothing changed.
+        if pending != 0 {
+            let frame = self.receive.receive_with(&mut take);
+            if frame.is_some() {
+                self.leave_multiple_fetch();
+                self.note_rx_progress();
+                return Ok(frame);
+            }
         }
         // RTL8168H (XID 541) can wedge RX after RDU: the NIC reports
         // descriptors unavailable, the ring remains device-owned, and no new
