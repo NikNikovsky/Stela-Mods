@@ -1152,20 +1152,27 @@ impl Realtek {
         // descriptors unavailable, the ring remains device-owned, and no new
         // frame completes. Also catch a silent stall (no RDU bit in this read)
         // where the ring is fully device-owned and no RX progress was made.
-        let now = self.clock.now();
-        let taken = self.receive.taken;
-        if taken != self.last_rx_taken {
-            self.last_rx_taken = taken;
-            self.last_rx_progress_ms = now;
-        } else if self.last_rx_progress_ms == 0 {
-            self.last_rx_progress_ms = now;
-        }
-        let stalled = now.saturating_sub(self.last_rx_progress_ms) > 5_000
-            && self.receive.device_owned() == DESCRIPTORS;
-        let rdu = pending & (RX_DESCRIPTORS_EMPTY | RX_FIFO_OVERFLOW) != 0
-            && self.receive.device_owned() > DESCRIPTORS / 2;
-        if rdu || stalled {
-            let _ = self.restart_rx();
+        // Only run this on idle polls (no pending RX event) to save MMIO/CPU.
+        if pending == 0 {
+            let now = self.clock.now();
+            let taken = self.receive.taken;
+            if taken != self.last_rx_taken {
+                self.last_rx_taken = taken;
+                self.last_rx_progress_ms = now;
+            } else if self.last_rx_progress_ms == 0 {
+                self.last_rx_progress_ms = now;
+            }
+            let stalled = now.saturating_sub(self.last_rx_progress_ms) > 5_000
+                && self.receive.device_owned() == DESCRIPTORS;
+            if stalled {
+                let _ = self.restart_rx();
+            }
+        } else {
+            let rdu = pending & (RX_DESCRIPTORS_EMPTY | RX_FIFO_OVERFLOW) != 0
+                && self.receive.device_owned() > DESCRIPTORS / 2;
+            if rdu {
+                let _ = self.restart_rx();
+            }
         }
         Ok(None)
     }
