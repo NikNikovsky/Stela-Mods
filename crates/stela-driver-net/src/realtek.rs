@@ -1134,10 +1134,12 @@ impl Realtek {
         // frame that arrived before the acknowledgement is in the ring.
         let hardware = Hardware::new(&self.device, &self.clock, self.revision, self.function);
         let pending = hardware.acknowledge();
-        self.events.note(pending);
-        if pending & LINK_CHANGE != 0 {
-            self.link.last_phy_poll = None;
-            self.update_link()?;
+        if pending != 0 {
+            self.events.note(pending);
+            if pending & LINK_CHANGE != 0 {
+                self.link.last_phy_poll = None;
+                self.update_link()?;
+            }
         }
         // Avoid a second ring/MMIO pass when nothing changed.
         if pending != 0 {
@@ -1154,18 +1156,22 @@ impl Realtek {
         // where the ring is fully device-owned and no RX progress was made.
         // Only run this on idle polls (no pending RX event) to save MMIO/CPU.
         if pending == 0 {
-            let now = self.clock.now();
-            let taken = self.receive.taken;
-            if taken != self.last_rx_taken {
-                self.last_rx_taken = taken;
-                self.last_rx_progress_ms = now;
-            } else if self.last_rx_progress_ms == 0 {
-                self.last_rx_progress_ms = now;
-            }
-            let stalled = now.saturating_sub(self.last_rx_progress_ms) > 5_000
-                && self.receive.device_owned() == DESCRIPTORS;
-            if stalled {
-                let _ = self.restart_rx();
+            static IDLE_POLL: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+            let n = IDLE_POLL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            if n % 64 == 0 {
+                let now = self.clock.now();
+                let taken = self.receive.taken;
+                if taken != self.last_rx_taken {
+                    self.last_rx_taken = taken;
+                    self.last_rx_progress_ms = now;
+                } else if self.last_rx_progress_ms == 0 {
+                    self.last_rx_progress_ms = now;
+                }
+                let stalled = now.saturating_sub(self.last_rx_progress_ms) > 5_000
+                    && self.receive.device_owned() == DESCRIPTORS;
+                if stalled {
+                    let _ = self.restart_rx();
+                }
             }
         } else {
             let rdu = pending & (RX_DESCRIPTORS_EMPTY | RX_FIFO_OVERFLOW) != 0
