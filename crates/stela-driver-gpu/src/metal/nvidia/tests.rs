@@ -200,11 +200,14 @@ fn nvidia_hardware_reaches_apple7_and_metal3_without_ray_tracing() {
         GpuFamily::Mac2,
         GpuFamily::Common3,
         GpuFamily::Apple7,
+        GpuFamily::Apple8,
+        GpuFamily::Apple9,
+        GpuFamily::Apple10,
+        GpuFamily::Apple11,
         GpuFamily::Metal3,
     ] {
         assert!(capabilities.supports_family(family), "{family:?}");
     }
-    assert!(!capabilities.supports_family(GpuFamily::Apple8));
     let cause = |name: &str| {
         capabilities
             .gaps()
@@ -214,10 +217,7 @@ fn nvidia_hardware_reaches_apple7_and_metal3_without_ray_tracing() {
     };
     assert_eq!(cause("GPU family Metal3"), None);
     assert_eq!(cause("ray tracing"), Some(Cause::Driver));
-    assert_eq!(
-        cause("Apple GPU families from Apple8"),
-        Some(Cause::AppleArchitecture)
-    );
+    assert_eq!(cause("Apple GPU families from Apple8"), None);
 }
 
 #[test]

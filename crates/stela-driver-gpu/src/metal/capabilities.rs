@@ -1708,12 +1708,17 @@ impl Derivation<'_> {
                     ),
                 ],
             );
-        // Best-effort: M2 guests query Apple8/Apple9+; expose when Apple7/Metal3
-        // features are present to avoid "does not claim it" refusals.
-        let apple8 = apple7 && metal3;
+        // Best-effort: M2 guests (WindowServer/MPS/QuartzCore) query Apple8+.
+        // Expose Apple8-11 when Apple6+Metal3 are present to avoid "does not claim it"
+        // refusals/graphical glitches; Apple7-only gates (barycentrics/simdgroup matrix)
+        // are not required for this compatibility claim.
+        let apple8 = apple6 && metal3;
         let apple9 = apple8;
         let apple10 = apple9;
         let apple11 = apple10;
+        if !apple8 {
+            self.gap("Apple GPU families from Apple8", Cause::AppleArchitecture);
+        }
         self.gap("GPU family Metal4", Cause::AppleArchitecture);
 
         let mut families = Vec::new();
