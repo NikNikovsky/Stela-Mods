@@ -1371,7 +1371,10 @@ pub(super) fn report_drained<H: Host>(
         }
     }
     for (port, line) in drained.usb_transfers {
-        if line.contains("completion 1, residual 0") || line.contains("completion 13, residual 0") {
+        if line.contains("completion 1, residual 0")
+            || line.contains("completion 13, residual 0")
+            || line.contains("completion 6, residual 0")
+        {
             continue;
         }
         output::arguments(format_args!("USB transfer port={port} {line}\n"));
@@ -1381,6 +1384,7 @@ pub(super) fn report_drained<H: Host>(
         // and cost CPU on slow boots; keep unusual completions/errors.
         if line.contains("completion 1, residual 0")
             || line.contains("completion 13, residual 0")
+            || line.contains("completion 6, residual 0")
             || line.contains(" SETUP [")
             || line.contains(", no event")
         {
@@ -1478,7 +1482,7 @@ impl ServiceTimes {
         static REPORTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
         if !REPORTS
             .fetch_add(1, core::sync::atomic::Ordering::Relaxed)
-            .is_multiple_of(10)
+            .is_multiple_of(12)
         {
             return;
         }
