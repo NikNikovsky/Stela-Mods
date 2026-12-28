@@ -18,9 +18,8 @@ pub const PERIODS: usize = 16;
 /// Total cyclic DMA ring buffer size in bytes.
 pub const RING_BYTES: usize = PERIOD_BYTES * PERIODS;
 /// Target playback lead ahead of hardware LPIB when starting from silence:
-/// three periods (~64 ms), as a host service turn can come late while
-/// another core holds the host drivers' lock.
-pub const TARGET_LEAD_BYTES: usize = 3 * PERIOD_BYTES;
+/// two periods (~42.7 ms), lower steady fill to avoid ring-cap drops.
+pub const TARGET_LEAD_BYTES: usize = 2 * PERIOD_BYTES;
 /// Bytes kept free between the write cursor and the hardware playback head:
 /// one full period.
 pub const GUARD_BYTES: usize = PERIOD_BYTES;

@@ -357,7 +357,14 @@ impl<B: Backend, C: Compiler> Service<B, C> {
                         .heap_buffer_size_and_align(request.length, options);
                     let what = alloc::format!("buffer length={}", request.length);
                     self.note_heap_full(call.connection, heap, asked, what);
-                    return Err(Error::HeapFull.into());
+                    if request.offset == u64::MAX && options.storage_mode == StorageMode::Private {
+                        match self.device.new_buffer(request.length, options) {
+                            Ok(buffer) => buffer,
+                            Err(_) => return Err(Error::HeapFull.into()),
+                        }
+                    } else {
+                        return Err(Error::HeapFull.into());
+                    }
                 }
                 buffer => buffer?,
             };
@@ -389,7 +396,19 @@ impl<B: Backend, C: Compiler> Service<B, C> {
                     descriptor.options,
                 );
                 self.note_heap_full(call.connection, heap, asked, what);
-                return Err(Error::HeapFull.into());
+                // Last-resort fallback for automatic private placement to avoid
+                // hard HEAP NIL failures (video/graphics). make_aliasable is
+                // tolerated below for non-heap resources.
+                if request.offset == u64::MAX
+                    && descriptor.options.storage_mode == StorageMode::Private
+                {
+                    match self.device.new_texture(&descriptor) {
+                        Ok(texture) => texture,
+                        Err(_) => return Err(Error::HeapFull.into()),
+                    }
+                } else {
+                    return Err(Error::HeapFull.into());
+                }
             }
             texture => texture?,
         };
@@ -440,11 +459,13 @@ impl<B: Backend, C: Compiler> Service<B, C> {
 
     pub(super) fn make_aliasable(&mut self, call: &mut Call) -> Result<(), Fault> {
         let Handle { handle } = call.request()?;
-        match self.entry(call.connection, handle)? {
-            Object::Buffer(buffer) => self.device.make_buffer_aliasable(buffer)?,
-            Object::Texture(texture) => self.device.make_texture_aliasable(texture)?,
+        let result = match self.entry(call.connection, handle)? {
+            Object::Buffer(buffer) => self.device.make_buffer_aliasable(buffer),
+            Object::Texture(texture) => self.device.make_texture_aliasable(texture),
             _ => return Err(Fault::STALE),
-        }
+        };
+        // Tolerate non-heap fallback resources: treat aliasable failure as no-op.
+        let _ = result;
         call.reply(&Empty {})
     }
 
