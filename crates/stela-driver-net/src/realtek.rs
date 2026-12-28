@@ -1158,7 +1158,7 @@ impl Realtek {
         if pending == 0 {
             static IDLE_POLL: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
             let n = IDLE_POLL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-            if n % 128 == 0 {
+            if n % 256 == 0 {
                 let now = self.clock.now();
                 let taken = self.receive.taken;
                 if taken != self.last_rx_taken {

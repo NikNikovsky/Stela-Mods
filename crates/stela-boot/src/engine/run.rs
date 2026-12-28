@@ -1374,6 +1374,7 @@ pub(super) fn report_drained<H: Host>(
         if line.contains("completion 1, residual 0")
             || line.contains("completion 13, residual 0")
             || line.contains("completion 6, residual 0")
+            || line.contains("completion 4, residual 0")
         {
             continue;
         }
@@ -1385,6 +1386,7 @@ pub(super) fn report_drained<H: Host>(
         if line.contains("completion 1, residual 0")
             || line.contains("completion 13, residual 0")
             || line.contains("completion 6, residual 0")
+            || line.contains("completion 4, residual 0")
             || line.contains(" SETUP [")
             || line.contains(", no event")
         {
@@ -1482,7 +1484,7 @@ impl ServiceTimes {
         static REPORTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
         if !REPORTS
             .fetch_add(1, core::sync::atomic::Ordering::Relaxed)
-            .is_multiple_of(12)
+            .is_multiple_of(8)
         {
             return;
         }
