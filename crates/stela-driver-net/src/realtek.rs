@@ -1158,7 +1158,7 @@ impl Realtek {
         if pending == 0 {
             static IDLE_POLL: core::sync::atomic::AtomicU16 = core::sync::atomic::AtomicU16::new(0);
             let n = IDLE_POLL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-            if n % 128 == 0 {
+            if n % 64 == 0 {
                 let now = self.clock.now();
                 let taken = self.receive.taken;
                 if taken != self.last_rx_taken {
@@ -1225,10 +1225,12 @@ impl Realtek {
         let _ = self.clock.delay(5_000);
         self.receive.reset_receive();
         self.last_rx_taken = self.receive.taken;
-        // Reprogram RX ring pointer and RX config, then re-enable RX.
+        // Reprogram RX ring pointer, filter, and RX config, then re-enable RX.
         r.write32(RX_HIGH, (self.receive.descriptors.physical() >> 32) as u32);
         r.write32(RX_LOW, self.receive.descriptors.physical() as u32);
         r.write16(RX_MAXIMUM, self.receive.receive_maximum());
+        r.write32(MAR0, u32::MAX);
+        r.write32(MAR0 + 4, u32::MAX);
         r.write32(
             RX_CONFIG,
             receive_config_for(self.revision.version, &self.receive) | RX_ACCEPT,
