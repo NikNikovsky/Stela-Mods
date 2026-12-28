@@ -1153,8 +1153,8 @@ impl Realtek {
         // RTL8168H (XID 541) can wedge RX after RDU: the NIC reports
         // descriptors unavailable, the ring remains device-owned, and no new
         // frame completes. Also catch a silent stall (no RDU bit in this read)
-        // where the ring is fully device-owned and no RX progress was made.
-        // Only run this on idle polls (no pending RX event) to save MMIO/CPU.
+        // where the ring makes no RX progress. Only run this on idle polls
+        // (no pending RX event) to save MMIO/CPU.
         if pending == 0 {
             static IDLE_POLL: core::sync::atomic::AtomicU16 = core::sync::atomic::AtomicU16::new(0);
             let n = IDLE_POLL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
@@ -1168,16 +1168,28 @@ impl Realtek {
                     self.last_rx_progress_ms = now;
                 }
                 let stalled = now.saturating_sub(self.last_rx_progress_ms) > 5_000
-                    && self.receive.device_owned() == DESCRIPTORS;
+                    && self.receive.device_owned() >= DESCRIPTORS / 2;
                 if stalled {
                     let _ = self.restart_rx();
+                    // Retry once after restart.
+                    let frame = self.receive.receive_with(&mut take);
+                    if frame.is_some() {
+                        self.leave_multiple_fetch();
+                        self.note_rx_progress();
+                        return Ok(frame);
+                    }
                 }
             }
         } else {
-            let rdu = pending & (RX_DESCRIPTORS_EMPTY | RX_FIFO_OVERFLOW) != 0
-                && self.receive.device_owned() > DESCRIPTORS / 2;
+            let rdu = pending & (RX_DESCRIPTORS_EMPTY | RX_FIFO_OVERFLOW) != 0;
             if rdu {
                 let _ = self.restart_rx();
+                let frame = self.receive.receive_with(&mut take);
+                if frame.is_some() {
+                    self.leave_multiple_fetch();
+                    self.note_rx_progress();
+                    return Ok(frame);
+                }
             }
         }
         Ok(None)
@@ -1195,6 +1207,7 @@ impl Realtek {
             return Ok(());
         }
         self.last_rx_restart = now;
+        self.last_rx_progress_ms = now;
         self.rx_restarts = self.rx_restarts.saturating_add(1);
         let hardware = Hardware::new(&self.device, &self.clock, self.revision, self.function);
         let r = hardware.registers;
@@ -1211,6 +1224,7 @@ impl Realtek {
         r.read8(COMMAND);
         let _ = self.clock.delay(5_000);
         self.receive.reset_receive();
+        self.last_rx_taken = self.receive.taken;
         // Reprogram RX ring pointer and RX config, then re-enable RX.
         r.write32(RX_HIGH, (self.receive.descriptors.physical() >> 32) as u32);
         r.write32(RX_LOW, self.receive.descriptors.physical() as u32);
