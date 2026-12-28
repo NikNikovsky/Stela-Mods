@@ -18,15 +18,15 @@ pub const PERIODS: usize = 16;
 /// Total cyclic DMA ring buffer size in bytes.
 pub const RING_BYTES: usize = PERIOD_BYTES * PERIODS;
 /// Target playback lead ahead of hardware LPIB when starting from silence:
-/// two periods (~42.7 ms), lower steady fill to avoid ring-cap drops.
-pub const TARGET_LEAD_BYTES: usize = 2 * PERIOD_BYTES;
+/// three periods (~64 ms) for smoother local playback.
+pub const TARGET_LEAD_BYTES: usize = 3 * PERIOD_BYTES;
 /// Bytes kept free between the write cursor and the hardware playback head:
 /// one full period.
 pub const GUARD_BYTES: usize = PERIOD_BYTES;
 /// Maximum buffered audio kept ahead of hardware LPIB (~320 ms).
 pub const MAX_LEAD_BYTES: usize = RING_BYTES - GUARD_BYTES;
-/// Wall-clock gap above which hardware may have lapped the cyclic ring (~260 ms).
-pub const STALL_US: u64 = 260_000;
+/// Wall-clock gap above which hardware may have lapped the cyclic ring (~300 ms).
+pub const STALL_US: u64 = 300_000;
 
 /// Converts MSB-aligned 32-bit stereo frames (as returned by
 /// `stela_soc::usb::audio::Audio::take`) into interleaved signed 16-bit
