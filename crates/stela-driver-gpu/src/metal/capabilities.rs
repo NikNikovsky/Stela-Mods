@@ -1708,10 +1708,12 @@ impl Derivation<'_> {
                     ),
                 ],
             );
-        // Best-effort: M2 guests query Apple8/Apple9; expose when Apple7/Metal3
+        // Best-effort: M2 guests query Apple8/Apple9+; expose when Apple7/Metal3
         // features are present to avoid "does not claim it" refusals.
         let apple8 = apple7 && metal3;
         let apple9 = apple8;
+        let apple10 = apple9;
+        let apple11 = apple10;
         self.gap("GPU family Metal4", Cause::AppleArchitecture);
 
         let mut families = Vec::new();
@@ -1728,6 +1730,8 @@ impl Derivation<'_> {
             (GpuFamily::Apple7, apple7),
             (GpuFamily::Apple8, apple8),
             (GpuFamily::Apple9, apple9),
+            (GpuFamily::Apple10, apple10),
+            (GpuFamily::Apple11, apple11),
             (GpuFamily::Common1, common1),
             (GpuFamily::Common2, common2),
             (GpuFamily::Common3, common3),
