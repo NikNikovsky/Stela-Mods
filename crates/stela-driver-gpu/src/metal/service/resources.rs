@@ -357,15 +357,7 @@ impl<B: Backend, C: Compiler> Service<B, C> {
                         .heap_buffer_size_and_align(request.length, options);
                     let what = alloc::format!("buffer length={}", request.length);
                     self.note_heap_full(call.connection, heap, asked, what);
-                    // Last-resort fallback for automatic placement to avoid hard-fail.
-                    if request.offset == u64::MAX && options.storage_mode == StorageMode::Private {
-                        match self.device.new_buffer(request.length, options) {
-                            Ok(buffer) => buffer,
-                            Err(_) => return Err(Error::HeapFull.into()),
-                        }
-                    } else {
-                        return Err(Error::HeapFull.into());
-                    }
+                    return Err(Error::HeapFull.into());
                 }
                 buffer => buffer?,
             };
@@ -397,18 +389,7 @@ impl<B: Backend, C: Compiler> Service<B, C> {
                     descriptor.options,
                 );
                 self.note_heap_full(call.connection, heap, asked, what);
-                // Last-resort fallback: if automatic placement can't fit, try a
-                // standalone private texture so rendering/video doesn't hard-fail.
-                if request.offset == u64::MAX
-                    && descriptor.options.storage_mode == StorageMode::Private
-                {
-                    match self.device.new_texture(&descriptor) {
-                        Ok(texture) => texture,
-                        Err(_) => return Err(Error::HeapFull.into()),
-                    }
-                } else {
-                    return Err(Error::HeapFull.into());
-                }
+                return Err(Error::HeapFull.into());
             }
             texture => texture?,
         };

@@ -822,7 +822,7 @@ pub(super) fn report_absent() {
 }
 
 /// How often the host adapter's carrier is looked at for the guest's link.
-const CARRIER_MILLIS: u64 = 1000;
+const CARRIER_MILLIS: u64 = 1500;
 
 /// The APIC ID of the core the guest network's receive signal goes to once
 /// the guest's link is up ([`set_receive_core`]); none past 254.
@@ -838,7 +838,7 @@ pub(super) fn set_receive_core(apic: u64) {
 
 /// Frames read from the host adapter in one service turn at most, outside
 /// the devices' lock: the rest wait in the adapter's ring.
-const RECEIVE_BURST: usize = 32;
+const RECEIVE_BURST: usize = 40;
 
 impl GuestNetwork {
     /// The first adapter left in `links` with carrier now, else the first
