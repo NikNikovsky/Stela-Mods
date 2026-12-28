@@ -23,7 +23,7 @@ pub const PLAYBACK_FORMAT: audio::PcmFormat = audio::PcmFormat {
     channels: 2,
 };
 pub const PLAYBACK_PERIOD_BYTES: usize = 4096;
-pub const PLAYBACK_PERIODS: usize = 12;
+pub const PLAYBACK_PERIODS: usize = 16;
 pub const PLAYBACK_RING_BYTES: usize = PLAYBACK_PERIOD_BYTES * PLAYBACK_PERIODS;
 
 /// Active analog playback route bound on a native HDA controller.
