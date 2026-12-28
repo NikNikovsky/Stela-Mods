@@ -13,21 +13,21 @@ pub const CHANNELS: usize = 2;
 pub const FRAME_BYTES: usize = 4;
 /// Bytes per HDA BDL period (4 KiB = 1,024 stereo frames = 21.33 ms).
 pub const PERIOD_BYTES: usize = 4096;
-/// Number of periods in the cyclic HDA DMA ring (8 * 4 KiB = 32 KiB = 170.67 ms).
-pub const PERIODS: usize = 8;
+/// Number of periods in the cyclic HDA DMA ring (12 * 4 KiB = 48 KiB = 256 ms).
+pub const PERIODS: usize = 12;
 /// Total cyclic DMA ring buffer size in bytes.
 pub const RING_BYTES: usize = PERIOD_BYTES * PERIODS;
 /// Target playback lead ahead of hardware LPIB when starting from silence:
-/// two periods (~42.7 ms), as a host service turn can come 20 ms late while
+/// three periods (~64 ms), as a host service turn can come late while
 /// another core holds the host drivers' lock.
-pub const TARGET_LEAD_BYTES: usize = 2 * PERIOD_BYTES;
+pub const TARGET_LEAD_BYTES: usize = 3 * PERIOD_BYTES;
 /// Bytes kept free between the write cursor and the hardware playback head:
 /// one full period.
 pub const GUARD_BYTES: usize = PERIOD_BYTES;
-/// Maximum buffered audio kept ahead of hardware LPIB (~149.3 ms).
+/// Maximum buffered audio kept ahead of hardware LPIB (~234.7 ms).
 pub const MAX_LEAD_BYTES: usize = RING_BYTES - GUARD_BYTES;
-/// Wall-clock gap above which hardware may have lapped the cyclic ring (~140 ms).
-pub const STALL_US: u64 = 140_000;
+/// Wall-clock gap above which hardware may have lapped the cyclic ring (~200 ms).
+pub const STALL_US: u64 = 200_000;
 
 /// Converts MSB-aligned 32-bit stereo frames (as returned by
 /// `stela_soc::usb::audio::Audio::take`) into interleaved signed 16-bit
