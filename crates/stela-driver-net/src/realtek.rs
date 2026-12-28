@@ -1156,7 +1156,7 @@ impl Realtek {
         // where the ring is fully device-owned and no RX progress was made.
         // Only run this on idle polls (no pending RX event) to save MMIO/CPU.
         if pending == 0 {
-            static IDLE_POLL: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+            static IDLE_POLL: core::sync::atomic::AtomicU16 = core::sync::atomic::AtomicU16::new(0);
             let n = IDLE_POLL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             if n % 256 == 0 {
                 let now = self.clock.now();
