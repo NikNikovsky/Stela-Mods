@@ -2733,28 +2733,33 @@ impl Heartbeat {
                 }
                 output::arguments(format_args!("{line}\n"));
             }
-            output::arguments(format_args!("{transitions}\n"));
-            let [svc, eret, genter, gexit] = [0, 1, 2, 3].map(|kind| {
-                transition_misses[kind * 9..kind * 9 + 9]
-                    .iter()
-                    .map(|count| format!("{count}"))
-                    .collect::<Vec<_>>()
-                    .join("/")
-            });
-            output::arguments(format_args!(
-                "PES TRANSITION MISSES never/forgotten/frame/deadline/epoch/check/interrupt/other/monitor svc={svc} eret={eret} genter={genter} gexit={gexit}\n"
-            ));
-            let [closed, never, forgotten, context, set, class, other] = switch_misses;
-            output::arguments(format_args!(
-                "PES SWITCH MISSES closed/never/forgotten/context/set/class/other ttbr0={closed}/{never}/{forgotten}/{context}/{set}/{class}/{other}\n"
-            ));
-            let [fallthrough, direct, indirect, call, ret] = [0, 1, 2, 3, 4].map(|kind| {
-                branch_misses[kind * 8..kind * 8 + 8]
-                    .iter()
-                    .map(|count| format!("{count}"))
-                    .collect::<Vec<_>>()
-                    .join("/")
-            });
+            if emit_pes {
+                output::arguments(format_args!("{transitions}\n"));
+                let [svc, eret, genter, gexit] = [0, 1, 2, 3].map(|kind| {
+                    transition_misses[kind * 9..kind * 9 + 9]
+                        .iter()
+                        .map(|count| format!("{count}"))
+                        .collect::<Vec<_>>()
+                        .join("/")
+                });
+                output::arguments(format_args!(
+                    "PES TRANSITION MISSES never/forgotten/frame/deadline/epoch/check/interrupt/other/monitor svc={svc} eret={eret} genter={genter} gexit={gexit}\n"
+                ));
+                let [closed, never, forgotten, context, set, class, other] = switch_misses;
+                output::arguments(format_args!(
+                    "PES SWITCH MISSES closed/never/forgotten/context/set/class/other ttbr0={closed}/{never}/{forgotten}/{context}/{set}/{class}/{other}\n"
+                ));
+                let [fallthrough, direct, indirect, call, ret] = [0, 1, 2, 3, 4].map(|kind| {
+                    branch_misses[kind * 8..kind * 8 + 8]
+                        .iter()
+                        .map(|count| format!("{count}"))
+                        .collect::<Vec<_>>()
+                        .join("/")
+                });
+                output::arguments(format_args!(
+                    "PES BRANCH MISSES exit/stale/cold/inline/reused/predicted/cache_gone/frame [fallthrough {fallthrough}] [direct {direct}] [indirect {indirect}] [call {call}] [ret {ret}]\n"
+                ));
+            }
             output::arguments(format_args!(
                 "PES BRANCH MISSES spent/interrupt/unlinked/itlb/table/btype/found/transitioned fallthrough={fallthrough} direct={direct} indirect={indirect} call={call} return={ret}\n"
             ));
