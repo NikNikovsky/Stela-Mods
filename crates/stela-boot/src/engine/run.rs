@@ -1484,7 +1484,7 @@ impl ServiceTimes {
         static REPORTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
         if !REPORTS
             .fetch_add(1, core::sync::atomic::Ordering::Relaxed)
-            .is_multiple_of(12)
+            .is_multiple_of(10)
         {
             return;
         }
