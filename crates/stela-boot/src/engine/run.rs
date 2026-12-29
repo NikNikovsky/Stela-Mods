@@ -2757,12 +2757,9 @@ impl Heartbeat {
                         .join("/")
                 });
                 output::arguments(format_args!(
-                    "PES BRANCH MISSES exit/stale/cold/inline/reused/predicted/cache_gone/frame [fallthrough {fallthrough}] [direct {direct}] [indirect {indirect}] [call {call}] [ret {ret}]\n"
+                    "PES BRANCH MISSES spent/interrupt/unlinked/itlb/table/btype/found/transitioned fallthrough={fallthrough} direct={direct} indirect={indirect} call={call} return={ret}\n"
                 ));
             }
-            output::arguments(format_args!(
-                "PES BRANCH MISSES spent/interrupt/unlinked/itlb/table/btype/found/transitioned fallthrough={fallthrough} direct={direct} indirect={indirect} call={call} return={ret}\n"
-            ));
             {
                 use stela_engine::machine::engine::MailWait as W;
                 let count = mail_waits[W::Count as usize].max(1);
