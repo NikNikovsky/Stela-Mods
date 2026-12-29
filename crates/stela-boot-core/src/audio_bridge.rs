@@ -286,7 +286,19 @@ impl RingBridge {
             self.write_cursor = (self.last_hw_pos + self.lead_bytes) % self.ring_bytes;
             self.buffered = self.lead_bytes;
         }
-        let room = self.max_lead_bytes.saturating_sub(self.buffered) & !3;
+        let mut room = self.max_lead_bytes.saturating_sub(self.buffered) & !3;
+        if room < pcm_bytes {
+            // Keep newest audio: drop oldest buffered data when near cap.
+            let need = (pcm_bytes - room) & !3;
+            let keep = self.lead_bytes.min(self.buffered);
+            let can_drop = self.buffered.saturating_sub(keep) & !3;
+            let drop_old = need.min(can_drop) & !3;
+            if drop_old > 0 {
+                self.buffered -= drop_old;
+                self.counters.dropped_bytes += drop_old as u64;
+                room = self.max_lead_bytes.saturating_sub(self.buffered) & !3;
+            }
+        }
         let to_write = pcm_bytes.min(room);
         self.counters.dropped_bytes += (pcm_bytes - to_write) as u64;
         if to_write == 0 {
