@@ -757,6 +757,8 @@ pub struct GuestNetwork {
     carrier: Option<bool>,
     /// When the carrier was last looked at (`output::now`).
     carrier_checked: u64,
+    /// A down reading was seen once; commit down only after confirmation.
+    carrier_down_seen: bool,
     /// Counts of the guest's lookups, HTTPS and TLS traffic and clock,
     /// for Apple's services apart ([`Self::report`]).
     facts: stela_runtime::net::facts::Facts,
@@ -822,7 +824,7 @@ pub(super) fn report_absent() {
 }
 
 /// How often the host adapter's carrier is looked at for the guest's link.
-const CARRIER_MILLIS: u64 = 1500;
+const CARRIER_MILLIS: u64 = 1000;
 
 /// The APIC ID of the core the guest network's receive signal goes to once
 /// the guest's link is up ([`set_receive_core`]); none past 254.
@@ -878,6 +880,7 @@ impl GuestNetwork {
             reported: Default::default(),
             carrier: None,
             carrier_checked: 0,
+            carrier_down_seen: false,
             facts: Default::default(),
             facts_reports: 0,
             dhcp: Default::default(),
@@ -903,14 +906,24 @@ impl GuestNetwork {
         }
         let carrier = self.link.carrier_now()?;
         self.carrier_checked = output::now();
-        if self.carrier.replace(carrier) != Some(carrier) {
+        // Debounce transient false carrier reads to avoid guest link flapping.
+        let effective = if carrier {
+            self.carrier_down_seen = false;
+            true
+        } else if self.carrier == Some(true) && !self.carrier_down_seen {
+            self.carrier_down_seen = true;
+            true
+        } else {
+            false
+        };
+        if self.carrier.replace(effective) != Some(effective) {
             output::arguments(format_args!(
                 "GUEST NETWORK host adapter {} link {}\n",
                 self.link.device.location(),
-                if carrier { "up" } else { "down" }
+                if effective { "up" } else { "down" }
             ));
         }
-        Some(carrier)
+        Some(effective)
     }
 
     /// Report the guest's link state as `status` gives it.
