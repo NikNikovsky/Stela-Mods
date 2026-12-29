@@ -18,15 +18,16 @@ pub const PERIODS: usize = 16;
 /// Total cyclic DMA ring buffer size in bytes.
 pub const RING_BYTES: usize = PERIOD_BYTES * PERIODS;
 /// Target playback lead ahead of hardware LPIB when starting from silence:
-/// three periods (~64 ms) for smoother local playback.
-pub const TARGET_LEAD_BYTES: usize = 3 * PERIOD_BYTES;
+/// four periods (~85 ms) for smoother local/NAS playback.
+pub const TARGET_LEAD_BYTES: usize = 4 * PERIOD_BYTES;
 /// Bytes kept free between the write cursor and the hardware playback head:
 /// one full period.
 pub const GUARD_BYTES: usize = PERIOD_BYTES;
 /// Maximum buffered audio kept ahead of hardware LPIB (~320 ms).
 pub const MAX_LEAD_BYTES: usize = RING_BYTES - GUARD_BYTES;
-/// Wall-clock gap above which hardware may have lapped the cyclic ring (~300 ms).
-pub const STALL_US: u64 = 300_000;
+/// Wall-clock gap above which hardware may have lapped the cyclic ring (~400 ms).
+/// Must be >= ring duration (341 ms) to avoid false stall resets on jitter.
+pub const STALL_US: u64 = 400_000;
 
 /// Converts MSB-aligned 32-bit stereo frames (as returned by
 /// `stela_soc::usb::audio::Audio::take`) into interleaved signed 16-bit
@@ -82,8 +83,8 @@ pub fn frames_to_pcm(
 }
 
 /// Frames a USB device's queue keeps ahead of its packets: silence tops it
-/// up to this while the guest is quiet (40 ms at 48 kHz).
-pub const USB_LEAD_FRAMES: usize = RATE as usize / 25;
+/// up to this while the guest is quiet (60 ms at 48 kHz).
+pub const USB_LEAD_FRAMES: usize = RATE as usize * 3 / 50;
 
 /// Frames a USB device's queue may hold before the guest's newest frames are
 /// dropped, so a device clock slower than the guest's cannot grow the delay
@@ -400,10 +401,10 @@ mod tests {
 
     #[test]
     fn usb_queue_keeps_a_lead_of_silence_and_caps_the_delay() {
-        assert_eq!(USB_LEAD_FRAMES, 1920);
+        assert_eq!(USB_LEAD_FRAMES, 2880);
         assert_eq!(USB_MAX_FRAMES, 9600);
         assert_eq!(usb_silence_frames(0), USB_LEAD_FRAMES);
-        assert_eq!(usb_silence_frames(1000), 920);
+        assert_eq!(usb_silence_frames(1000), 1880);
         assert_eq!(usb_silence_frames(USB_LEAD_FRAMES), 0);
         assert_eq!(usb_silence_frames(USB_MAX_FRAMES), 0);
         assert!(usb_takes_guest_frames(0));

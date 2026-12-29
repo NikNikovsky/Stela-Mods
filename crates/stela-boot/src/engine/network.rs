@@ -771,6 +771,8 @@ pub struct GuestNetwork {
     /// clock.
     opened: u64,
     last_receive: u64,
+    /// Minimum milliseconds between host RX polls (adaptive backoff).
+    receive_poll_ms: u64,
 }
 
 /// Reports between two host adapter state lines while the guest receives
@@ -840,7 +842,7 @@ pub(super) fn set_receive_core(apic: u64) {
 
 /// Frames read from the host adapter in one service turn at most, outside
 /// the devices' lock: the rest wait in the adapter's ring.
-const RECEIVE_BURST: usize = 48;
+const RECEIVE_BURST: usize = 64;
 
 impl GuestNetwork {
     /// The first adapter left in `links` with carrier now, else the first
@@ -886,6 +888,7 @@ impl GuestNetwork {
             dhcp: Default::default(),
             opened: output::now(),
             last_receive: 0,
+            receive_poll_ms: 4,
         })
     }
 
@@ -917,6 +920,11 @@ impl GuestNetwork {
             false
         };
         if self.carrier.replace(effective) != Some(effective) {
+            if effective {
+                // Re-probe quickly after link-up for DHCP/NAS responsiveness.
+                self.receive_poll_ms = 1;
+                self.last_receive = 0;
+            }
             output::arguments(format_args!(
                 "GUEST NETWORK host adapter {} link {}\n",
                 self.link.device.location(),
@@ -952,6 +960,10 @@ impl GuestNetwork {
         }
         if self.up != Some(up) {
             self.up = Some(up);
+            if up {
+                self.receive_poll_ms = 1;
+                self.last_receive = 0;
+            }
             let counters = status.map(|(_, counters)| counters).unwrap_or_default();
             output::arguments(format_args!(
                 "GUEST NETWORK link {} {counters:?}\n",
@@ -1062,9 +1074,9 @@ impl GuestNetwork {
             return;
         }
         // Rate-limit polling: network service can run very often; each poll
-        // touches NIC MMIO. 4ms favors responsiveness for SMB/NAS traffic.
+        // touches NIC MMIO. Adaptive delay avoids broken future-timestamp backoff.
         let now = output::now();
-        if self.last_receive != 0 && output::millis_since(self.last_receive) < 4 {
+        if self.last_receive != 0 && output::millis_since(self.last_receive) < self.receive_poll_ms {
             return;
         }
         self.last_receive = now;
@@ -1093,13 +1105,13 @@ impl GuestNetwork {
         }
         if !got {
             // Idle backoff to avoid starving guest/host when NIC is quiet.
-            self.last_receive = now.saturating_add(10);
+            self.receive_poll_ms = 6;
         } else if self.received.len() >= RECEIVE_BURST {
             // Burst filled: poll again soon for throughput.
-            self.last_receive = now.saturating_add(2);
+            self.receive_poll_ms = 1;
         } else {
             // Got some frames: keep a short yield.
-            self.last_receive = now.saturating_add(3);
+            self.receive_poll_ms = 2;
         }
     }
 

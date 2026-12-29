@@ -359,7 +359,14 @@ impl<B: Backend, C: Compiler> Service<B, C> {
                     self.note_heap_full(call.connection, heap, asked, what);
                     if request.offset == u64::MAX && options.storage_mode == StorageMode::Private {
                         match self.device.new_buffer(request.length, options) {
-                            Ok(buffer) => buffer,
+                            Ok(buffer) => {
+                                if let Some(note) = self.noted.as_mut() {
+                                    if note.starts_with("HEAP NIL") {
+                                        *note = note.replacen("HEAP NIL", "HEAP FALLBACK", 1);
+                                    }
+                                }
+                                buffer
+                            }
                             Err(_) => return Err(Error::HeapFull.into()),
                         }
                     } else {
@@ -403,7 +410,14 @@ impl<B: Backend, C: Compiler> Service<B, C> {
                     && descriptor.options.storage_mode == StorageMode::Private
                 {
                     match self.device.new_texture(&descriptor) {
-                        Ok(texture) => texture,
+                        Ok(texture) => {
+                            if let Some(note) = self.noted.as_mut() {
+                                if note.starts_with("HEAP NIL") {
+                                    *note = note.replacen("HEAP NIL", "HEAP FALLBACK", 1);
+                                }
+                            }
+                            texture
+                        }
                         Err(_) => return Err(Error::HeapFull.into()),
                     }
                 } else {
