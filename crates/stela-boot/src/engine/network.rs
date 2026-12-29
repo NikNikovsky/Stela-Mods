@@ -924,6 +924,8 @@ impl GuestNetwork {
                 // Re-probe quickly after link-up for DHCP/NAS responsiveness.
                 self.receive_poll_ms = 1;
                 self.last_receive = 0;
+            } else {
+                self.receive_poll_ms = 8;
             }
             output::arguments(format_args!(
                 "GUEST NETWORK host adapter {} link {}\n",
@@ -1067,10 +1069,12 @@ impl GuestNetwork {
         }
         // No point polling RX when the host link is down.
         if self.carrier == Some(false) {
+            self.receive_poll_ms = 8;
             return;
         }
         // Guest link explicitly down: avoid RX MMIO churn.
         if self.up == Some(false) {
+            self.receive_poll_ms = 8;
             return;
         }
         // Rate-limit polling: network service can run very often; each poll
@@ -1107,11 +1111,11 @@ impl GuestNetwork {
             // Idle backoff to avoid starving guest/host when NIC is quiet.
             self.receive_poll_ms = 4;
         } else if self.received.len() >= RECEIVE_BURST {
-            // Burst filled: poll again immediately for throughput (NAS/video).
-            self.receive_poll_ms = 0;
+            // Burst filled: poll again quickly for throughput, but yield 1ms.
+            self.receive_poll_ms = 1;
         } else {
             // Got some frames: keep a short yield.
-            self.receive_poll_ms = 1;
+            self.receive_poll_ms = 2;
         }
     }
 

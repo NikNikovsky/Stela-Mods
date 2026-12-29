@@ -88,8 +88,8 @@ pub const USB_LEAD_FRAMES: usize = RATE as usize * 3 / 50;
 
 /// Frames a USB device's queue may hold before the guest's newest frames are
 /// dropped, so a device clock slower than the guest's cannot grow the delay
-/// without bound (200 ms at 48 kHz).
-pub const USB_MAX_FRAMES: usize = RATE as usize / 5;
+/// without bound (160 ms at 48 kHz).
+pub const USB_MAX_FRAMES: usize = RATE as usize * 4 / 25;
 
 /// Whether the guest's newest frames join a USB device's queue that already
 /// holds `queued` frames: past [`USB_MAX_FRAMES`] they are dropped instead.
@@ -402,7 +402,7 @@ mod tests {
     #[test]
     fn usb_queue_keeps_a_lead_of_silence_and_caps_the_delay() {
         assert_eq!(USB_LEAD_FRAMES, 2880);
-        assert_eq!(USB_MAX_FRAMES, 9600);
+        assert_eq!(USB_MAX_FRAMES, 7680);
         assert_eq!(usb_silence_frames(0), USB_LEAD_FRAMES);
         assert_eq!(usb_silence_frames(1000), 1880);
         assert_eq!(usb_silence_frames(USB_LEAD_FRAMES), 0);
