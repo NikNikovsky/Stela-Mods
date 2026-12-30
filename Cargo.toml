@@ -1,4 +1,4 @@
-[workspace]
+﻿[workspace]
 members = [
     "crates/stela-boot-core",
     "crates/stela-crypto",
@@ -60,7 +60,7 @@ exclude = ["crates/stela-boot", "crates/stela-mesa", "third_party/smoltcp"]
 resolver = "2"
 
 [workspace.package]
-version = "0.5.146"
+version = "0.5.147"
 edition = "2024"
 license = "GPL-2.0-or-later"
 repository = "https://github.com/tylertms/Stela"
