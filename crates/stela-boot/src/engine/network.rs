@@ -842,7 +842,7 @@ pub(super) fn set_receive_core(apic: u64) {
 
 /// Frames read from the host adapter in one service turn at most, outside
 /// the devices' lock: the rest wait in the adapter's ring.
-const RECEIVE_BURST: usize = 96;
+const RECEIVE_BURST: usize = 128;
 
 impl GuestNetwork {
     /// The first adapter left in `links` with carrier now, else the first
@@ -1114,8 +1114,8 @@ impl GuestNetwork {
             // Burst filled: poll quickly for throughput (NAS/video), but yield 1ms.
             self.receive_poll_ms = 1;
         } else {
-            // Got some frames: keep a short yield.
-            self.receive_poll_ms = 2;
+            // Got some frames: keep a short yield for streaming responsiveness.
+            self.receive_poll_ms = 1;
         }
     }
 
@@ -1157,14 +1157,25 @@ impl GuestNetwork {
         }
         self.unsent.extend(frames);
         let mut reusable = None;
+        let mut sent = false;
         while let Some(frame) = self.unsent.front() {
             match self.link.transmit_now(frame) {
-                Some(Ok(())) => {}
+                Some(Ok(())) => {
+                    sent = true;
+                }
                 None | Some(Err(LinkError::Busy)) => break,
-                Some(Err(LinkError::NoCarrier)) => {}
+                Some(Err(LinkError::NoCarrier)) => {
+                    // Dropped as a cable-less NIC would; count as handled.
+                    sent = true;
+                }
                 Some(Err(error)) => self.refuse(error.into()),
             }
             reusable = self.unsent.pop_front();
+        }
+        if sent && self.carrier != Some(false) && self.up != Some(false) {
+            // A response is likely (SMB/NAS/video request); poll RX promptly.
+            self.receive_poll_ms = 1;
+            self.last_receive = 0;
         }
         reusable
     }
