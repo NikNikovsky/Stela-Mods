@@ -18,14 +18,15 @@ pub const PERIODS: usize = 16;
 /// Total cyclic DMA ring buffer size in bytes.
 pub const RING_BYTES: usize = PERIOD_BYTES * PERIODS;
 /// Target playback lead ahead of hardware LPIB when starting from silence:
-/// five periods (~107 ms) for jitter tolerance during guest/translation stalls
+/// four periods (~85 ms) for jitter tolerance during guest/translation stalls
 /// while 0.5.144+ saturation drops keep max-lead bounded.
-pub const TARGET_LEAD_BYTES: usize = 5 * PERIOD_BYTES;
+pub const TARGET_LEAD_BYTES: usize = 4 * PERIOD_BYTES;
 /// Bytes kept free between the write cursor and the hardware playback head:
 /// one full period.
 pub const GUARD_BYTES: usize = PERIOD_BYTES;
-/// Maximum buffered audio kept ahead of hardware LPIB (~320 ms).
-pub const MAX_LEAD_BYTES: usize = RING_BYTES - GUARD_BYTES;
+/// Maximum buffered audio kept ahead of hardware LPIB (~299 ms), leaving an
+/// extra period of guard to avoid max-lead saturation drops.
+pub const MAX_LEAD_BYTES: usize = RING_BYTES - (GUARD_BYTES * 2);
 /// Wall-clock gap above which hardware may have lapped the cyclic ring (~400 ms).
 /// Must be >= ring duration (341 ms) to avoid false stall resets on jitter.
 pub const STALL_US: u64 = 400_000;
@@ -210,7 +211,9 @@ impl RingBridge {
     pub fn new(ring_bytes: usize, lead_bytes: usize) -> Self {
         let ring_bytes = (ring_bytes & !3).max(FRAME_BYTES * 4);
         let lead_bytes = (lead_bytes & !3).clamp(FRAME_BYTES, ring_bytes / 2);
-        let max_lead_bytes = ring_bytes.saturating_sub(GUARD_BYTES).max(lead_bytes);
+        let max_lead_bytes = ring_bytes
+            .saturating_sub(GUARD_BYTES * 2)
+            .max(lead_bytes);
         Self {
             ring_bytes,
             lead_bytes,
