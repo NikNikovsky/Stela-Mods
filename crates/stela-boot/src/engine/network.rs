@@ -842,7 +842,7 @@ pub(super) fn set_receive_core(apic: u64) {
 
 /// Frames read from the host adapter in one service turn at most, outside
 /// the devices' lock: the rest wait in the adapter's ring.
-const RECEIVE_BURST: usize = 160;
+const RECEIVE_BURST: usize = 128;
 
 impl GuestNetwork {
     /// The first adapter left in `links` with carrier now, else the first
@@ -888,7 +888,7 @@ impl GuestNetwork {
             dhcp: Default::default(),
             opened: output::now(),
             last_receive: 0,
-            receive_poll_ms: 4,
+            receive_poll_ms: 2,
         })
     }
 
@@ -1115,7 +1115,7 @@ impl GuestNetwork {
             self.receive_poll_ms = 1;
         } else {
             // Got some frames: keep a short yield for streaming responsiveness.
-            self.receive_poll_ms = 1;
+            self.receive_poll_ms = 2;
         }
     }
 
