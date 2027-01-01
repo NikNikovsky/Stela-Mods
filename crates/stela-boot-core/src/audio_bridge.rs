@@ -24,9 +24,9 @@ pub const TARGET_LEAD_BYTES: usize = 4 * PERIOD_BYTES;
 /// Bytes kept free between the write cursor and the hardware playback head:
 /// one full period.
 pub const GUARD_BYTES: usize = PERIOD_BYTES;
-/// Maximum buffered audio kept ahead of hardware LPIB (~299 ms), leaving an
-/// extra period of guard to avoid max-lead saturation drops.
-pub const MAX_LEAD_BYTES: usize = RING_BYTES - (GUARD_BYTES * 2);
+/// Maximum buffered audio kept ahead of hardware LPIB (~256 ms), leaving guard
+/// and capping at 3x target lead to avoid max-lead saturation drops.
+pub const MAX_LEAD_BYTES: usize = TARGET_LEAD_BYTES * 3;
 /// Wall-clock gap above which hardware may have lapped the cyclic ring (~450 ms).
 /// Must be >= ring duration (341 ms) to avoid false stall resets on jitter.
 pub const STALL_US: u64 = 450_000;
@@ -213,6 +213,7 @@ impl RingBridge {
         let lead_bytes = (lead_bytes & !3).clamp(FRAME_BYTES, ring_bytes / 2);
         let max_lead_bytes = ring_bytes
             .saturating_sub(GUARD_BYTES * 2)
+            .min(lead_bytes.saturating_mul(3))
             .max(lead_bytes);
         Self {
             ring_bytes,

@@ -43,8 +43,8 @@ use stela_drivers::{
 use stela_soc::machine::{AppleDevices, UsbAudioStatus};
 
 /// Most stereo frames pending between the guest's speaker and the host: the
-/// HD Audio ring's target lead plus 25% headroom for bursty guest delivery.
-const PENDING_FRAMES: usize = (TARGET_LEAD_BYTES / FRAME_BYTES) * 5 / 4;
+/// HD Audio ring's target lead (no extra headroom; bridge handles jitter).
+const PENDING_FRAMES: usize = TARGET_LEAD_BYTES / FRAME_BYTES;
 
 /// Static silence slice used to scrub played DMA regions without heap allocation.
 static ZERO_CHUNK: [u8; 4096] = [0u8; 4096];

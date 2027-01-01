@@ -1109,13 +1109,13 @@ impl GuestNetwork {
         }
         if !got {
             // Idle backoff to avoid starving guest/host when NIC is quiet.
-            self.receive_poll_ms = 5;
+            self.receive_poll_ms = 6;
         } else if self.received.len() >= RECEIVE_BURST {
             // Burst filled: poll quickly for throughput (NAS/video), but yield 1ms.
             self.receive_poll_ms = 1;
         } else {
             // Got some frames: keep a short yield for streaming responsiveness.
-            self.receive_poll_ms = 2;
+            self.receive_poll_ms = 3;
         }
     }
 
