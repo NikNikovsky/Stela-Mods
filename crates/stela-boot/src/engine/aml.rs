@@ -76,15 +76,19 @@ const PCI_ADDRESS: u16 = 0xcf8;
 const PCI_DATA: u16 = 0xcfc;
 /// The header [`allocate`] keeps before each allocation: its layout's size.
 const HEADER: usize = 16;
-/// How long one call into the firmware's AML may run ([`bounded`]): far
-/// past a whole table load and namespace initialization (about 100 ms on
-/// the PCs logged so far) and ACPICA's 2 s Sleep, and well below the step
-/// watchdog's 30 s, so AML that never finishes ends in its degraded answer
-/// rather than a stop. Linux has no such bound; it has ACPICA's 30 s per
-/// While loop, which nested methods and repeated loops add up past.
-const AML_BOUND_MS: u32 = 10_000;
+/// How long one call into the firmware's AML may run ([`bounded`]).
+/// Default is 2s: enough for normal tables/methods but avoids the 10s stall
+/// seen on broken GPU _DSM paths. Tunable via `\EFI\stela\tuning.cfg`.
+const DEFAULT_AML_BOUND_MS: u32 = 2_000;
+static AML_BOUND_MS: core::sync::atomic::AtomicU32 =
+    core::sync::atomic::AtomicU32::new(DEFAULT_AML_BOUND_MS);
 
-/// `call` into the firmware's AML under [`AML_BOUND_MS`], and whether it
+/// Set the AML bound (milliseconds), clamped to a safe range.
+pub(crate) fn set_aml_bound_ms(ms: u32) {
+    AML_BOUND_MS.store(ms.clamp(100, 10_000), core::sync::atomic::Ordering::Relaxed);
+}
+
+/// `call` into the firmware's AML under the configured bound, and whether it
 /// finished within it. Past it, the methods running end with errors
 /// ([`Bound`]), and one line names `what` did not finish, where AML was
 /// then, and `then`, what follows.
@@ -93,7 +97,8 @@ fn bounded<T>(what: &str, then: &str, call: impl FnOnce() -> T) -> (T, bool) {
     // again while the boot processor runs alone: many calls that each end
     // are no stuck step, whatever they add up to.
     super::step_watchdog::progress();
-    let bound = Bound::begin(AML_BOUND_MS);
+    let bound_ms = AML_BOUND_MS.load(core::sync::atomic::Ordering::Relaxed);
+    let bound = Bound::begin(bound_ms);
     IN_AML.store(true, Ordering::Relaxed);
     let value = call();
     IN_AML.store(false, Ordering::Relaxed);
@@ -101,8 +106,8 @@ fn bounded<T>(what: &str, then: &str, call: impl FnOnce() -> T) -> (T, bool) {
         Ok(()) => (value, true),
         Err(overrun) => {
             output::arguments(format_args!(
-                "UNSUPPORTED ACPI {what} did not finish within {} s, {overrun}: {then}\n",
-                AML_BOUND_MS / 1000
+                "UNSUPPORTED ACPI {what} did not finish within {} ms, {overrun}: {then}\n",
+                bound_ms
             ));
             (value, false)
         }
@@ -1445,7 +1450,7 @@ impl HostAcpi {
     ) -> Option<T> {
         // SAFETY: this permanent provider is held by the leaked Session.
         let provider = unsafe { &*self.provider };
-        let timeout = u64::from(AML_BOUND_MS) * 1000 + 1_000_000;
+        let timeout = u64::from(AML_BOUND_MS.load(core::sync::atomic::Ordering::Relaxed)) * 1000 + 1_000_000;
         match provider.executor.call_owned(timeout, move || {
             bounded(what, then, || {
                 // SAFETY: as above.

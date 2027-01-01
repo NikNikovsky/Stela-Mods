@@ -842,7 +842,9 @@ pub(super) fn set_receive_core(apic: u64) {
 
 /// Frames read from the host adapter in one service turn at most, outside
 /// the devices' lock: the rest wait in the adapter's ring.
-const RECEIVE_BURST: usize = 96;
+fn receive_burst_max() -> usize {
+    stela_boot_core::tuning::net_rx_burst_max()
+}
 
 impl GuestNetwork {
     /// The first adapter left in `links` with carrier now, else the first
@@ -925,7 +927,7 @@ impl GuestNetwork {
                 self.receive_poll_ms = 2;
                 self.last_receive = 0;
             } else {
-                self.receive_poll_ms = 8;
+                self.receive_poll_ms = stela_boot_core::tuning::net_rx_poll_idle_ms();
             }
             output::arguments(format_args!(
                 "GUEST NETWORK host adapter {} link {}\n",
@@ -1069,12 +1071,12 @@ impl GuestNetwork {
         }
         // No point polling RX when the host link is down.
         if self.carrier == Some(false) {
-            self.receive_poll_ms = 8;
+            self.receive_poll_ms = stela_boot_core::tuning::net_rx_poll_idle_ms();
             return;
         }
         // Guest link explicitly down: avoid RX MMIO churn.
         if self.up == Some(false) {
-            self.receive_poll_ms = 8;
+            self.receive_poll_ms = stela_boot_core::tuning::net_rx_poll_idle_ms();
             return;
         }
         // Rate-limit polling: network service can run very often; each poll
@@ -1092,7 +1094,8 @@ impl GuestNetwork {
             return;
         };
         let mut got = false;
-        while self.received.len() < RECEIVE_BURST {
+        let burst_max = receive_burst_max();
+        while self.received.len() < burst_max {
             match self.link.arrived() {
                 Ok(Some(frame)) => {
                     got = true;
@@ -1109,13 +1112,13 @@ impl GuestNetwork {
         }
         if !got {
             // Idle backoff to avoid starving guest/host when NIC is quiet.
-            self.receive_poll_ms = 6;
-        } else if self.received.len() >= RECEIVE_BURST {
+            self.receive_poll_ms = stela_boot_core::tuning::net_rx_poll_idle_ms();
+        } else if self.received.len() >= burst_max {
             // Burst filled: poll quickly for throughput (NAS/video), but yield 1ms.
-            self.receive_poll_ms = 1;
+            self.receive_poll_ms = stela_boot_core::tuning::net_rx_poll_active_ms();
         } else {
             // Got some frames: keep a short yield for streaming responsiveness.
-            self.receive_poll_ms = 3;
+            self.receive_poll_ms = stela_boot_core::tuning::net_rx_poll_partial_ms();
         }
     }
 
@@ -1178,7 +1181,7 @@ impl GuestNetwork {
             && self.up != Some(false)
         {
             // A response is likely (SMB/NAS/video request); poll RX promptly.
-            self.receive_poll_ms = 2;
+            self.receive_poll_ms = stela_boot_core::tuning::net_tx_nudge_ms();
             self.last_receive = 0;
         }
         reusable

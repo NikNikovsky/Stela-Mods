@@ -15,7 +15,7 @@ use run::*;
 use stela_contracts::refuse;
 mod start;
 pub(crate) use start::entry;
-mod aml;
+pub(crate) mod aml;
 mod audio;
 mod bluetooth;
 mod boot_image;

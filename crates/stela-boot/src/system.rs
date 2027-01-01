@@ -308,6 +308,28 @@ pub const INSTALL_PIECES_FILE: &str = "install-pieces.bin";
 fn inputs(options: &[u8], mut volume: FileSystem) -> Result<Inputs> {
     let text = core::str::from_utf8(options).map_err(|_| refuse!("stela.cfg is not UTF-8"))?;
     let system = System::parse(text).map_err(stela_boot_core::options::Error::message)?;
+    // Optional runtime tuning (whitelisted). Missing file keeps defaults.
+    if let Ok(path) = uefi::CString16::try_from("\\EFI\\stela\\tuning.cfg") {
+        if let Ok(bytes) = volume.read(uefi::fs::PathBuf::from(path)) {
+            if let Ok(tuning_text) = core::str::from_utf8(&bytes) {
+                let tuning = stela_boot_core::tuning::Tuning::parse(tuning_text);
+                tuning.apply_global();
+                crate::engine::aml::set_aml_bound_ms(tuning.gpu_acpi_timeout_ms);
+                output::arguments(format_args!(
+                    "TUNING loaded gpu_acpi_timeout_ms={} net_rx_poll_ms={}/{}/{} burst={} tx_nudge_ms={} audio_lead_ms={}/{} audio_pending={}\n",
+                    tuning.gpu_acpi_timeout_ms,
+                    tuning.net_rx_poll_active_ms,
+                    tuning.net_rx_poll_partial_ms,
+                    tuning.net_rx_poll_idle_ms,
+                    tuning.net_rx_burst_max,
+                    tuning.net_tx_nudge_ms,
+                    tuning.audio_target_lead_ms,
+                    tuning.audio_max_lead_ms,
+                    tuning.audio_max_pending_frames,
+                ));
+            }
+        }
+    }
     #[cfg(not(feature = "diagnostics"))]
     if system.diagnostic_option().is_some() {
         return Err(refuse!("diagnostic options require a diagnostics build"));

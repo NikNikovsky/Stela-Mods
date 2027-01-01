@@ -12,6 +12,8 @@
           switch model.section {
           case .thisPC:
             ThisPCView(model: model).frame(width: 380)
+          case .tuning:
+            TuningView(model: model)
           case .overview, .cpu, .updates:
             if let system = model.snapshot {
               switch model.section {

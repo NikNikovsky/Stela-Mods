@@ -11,6 +11,7 @@
     case overview = "Overview"
     case cpu = "CPU Features"
     case updates = "Updates"
+    case tuning = "Tuning"
     var id: String { rawValue }
   }
 

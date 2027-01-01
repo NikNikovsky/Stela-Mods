@@ -130,6 +130,7 @@ pub mod stop_record;
 pub mod storage;
 pub mod topology;
 pub mod tsc;
+pub mod tuning;
 pub mod uart;
 pub mod usb_legacy;
 pub mod vfct;

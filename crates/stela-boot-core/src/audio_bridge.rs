@@ -209,11 +209,15 @@ pub struct RingBridge {
 
 impl RingBridge {
     pub fn new(ring_bytes: usize, lead_bytes: usize) -> Self {
+        Self::new_with_max(ring_bytes, lead_bytes, lead_bytes.saturating_mul(3))
+    }
+
+    pub fn new_with_max(ring_bytes: usize, lead_bytes: usize, max_lead_bytes: usize) -> Self {
         let ring_bytes = (ring_bytes & !3).max(FRAME_BYTES * 4);
         let lead_bytes = (lead_bytes & !3).clamp(FRAME_BYTES, ring_bytes / 2);
-        let max_lead_bytes = ring_bytes
-            .saturating_sub(GUARD_BYTES * 2)
-            .min(lead_bytes.saturating_mul(3))
+        let max_lead_bytes = (max_lead_bytes & !3)
+            .max(lead_bytes)
+            .min(ring_bytes.saturating_sub(GUARD_BYTES * 2))
             .max(lead_bytes);
         Self {
             ring_bytes,

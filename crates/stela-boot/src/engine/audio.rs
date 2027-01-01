@@ -32,7 +32,7 @@
 use super::{output, storage::RestoreRoot};
 use alloc::{string::String, vec, vec::Vec};
 use stela_boot_core::audio_bridge::{
-    self, CHANNELS, FRAME_BYTES, RATE, RingBridge, TARGET_LEAD_BYTES, USB_LEAD_FRAMES,
+    self, CHANNELS, FRAME_BYTES, RATE, RingBridge, USB_LEAD_FRAMES,
 };
 use stela_drivers::{
     Clock,
@@ -42,9 +42,18 @@ use stela_drivers::{
 };
 use stela_soc::machine::{AppleDevices, UsbAudioStatus};
 
-/// Most stereo frames pending between the guest's speaker and the host: the
-/// HD Audio ring's target lead (no extra headroom; bridge handles jitter).
-const PENDING_FRAMES: usize = TARGET_LEAD_BYTES / FRAME_BYTES;
+/// Most stereo frames pending between the guest's speaker and the host.
+fn pending_frames() -> usize {
+    stela_boot_core::tuning::audio_max_pending_frames().max(8)
+}
+
+fn target_lead_bytes() -> usize {
+    (stela_boot_core::tuning::audio_target_lead_ms() as usize) * 192
+}
+
+fn max_lead_bytes() -> usize {
+    (stela_boot_core::tuning::audio_max_lead_ms() as usize) * 192
+}
 
 /// Static silence slice used to scrub played DMA regions without heap allocation.
 static ZERO_CHUNK: [u8; 4096] = [0u8; 4096];
@@ -182,7 +191,7 @@ impl HostAudio {
             return None;
         };
         let location = host.location.clone();
-        let bridge = RingBridge::new(info.ring_bytes, TARGET_LEAD_BYTES);
+        let bridge = RingBridge::new_with_max(info.ring_bytes, target_lead_bytes(), max_lead_bytes());
         Some(Self::new(
             Sink::Hda {
                 host: Some(host),
@@ -219,10 +228,10 @@ impl HostAudio {
             last_muted: false,
             last_volume: 0,
             reported_written: 0,
-            frames: vec![[0; CHANNELS]; PENDING_FRAMES],
+            frames: vec![[0; CHANNELS]; pending_frames()],
             pending: 0,
             status: None,
-            pcm_scratch: vec![0u8; PENDING_FRAMES * frame_bytes],
+            pcm_scratch: vec![0u8; pending_frames() * frame_bytes],
         }
     }
 
@@ -369,7 +378,7 @@ impl HostAudio {
             self.location, host.location
         ));
         self.location = host.location.clone();
-        let bridge = RingBridge::new(info.ring_bytes, TARGET_LEAD_BYTES);
+        let bridge = RingBridge::new_with_max(info.ring_bytes, target_lead_bytes(), max_lead_bytes());
         let old = core::mem::replace(
             &mut self.sink,
             Sink::Hda {
@@ -389,7 +398,7 @@ impl HostAudio {
         self.reported_written = 0;
         // A mono or 16-bit USB format's scratch can be smaller than the
         // HD Audio stereo 16-bit frames need.
-        let needed = PENDING_FRAMES * FRAME_BYTES;
+        let needed = pending_frames() * FRAME_BYTES;
         if self.pcm_scratch.len() < needed {
             self.pcm_scratch.resize(needed, 0);
         }
