@@ -39,8 +39,8 @@ When AI assistance is used in a PR, issue comment, or log analysis, include a sh
 ## Repository findings (familiarization)
 
 ### What this project is
-
-Stela (this fork: `NikNikovsky/Stela-Mods`, upstream lineage: `tylertms/Stela`) is a translation-based Apple Silicon layer for x86-64 PCs. It boots as a UEFI program, translates arm64e code to x86-64, includes a Metal driver for NVIDIA GPUs, and models Apple-silicon hardware (presented as an M2 Mac mini). See `README.md` for supported hardware and user-facing instructions.
+// Change the "this fork" value to the "upstream lineage" value when we finish fixes, thanks!
+Stela (this fork: `NikNikovsky/Stela-Mods`, upstream lineage: `reese-builds/Stela`) is a translation-based Apple Silicon layer for x86-64 PCs. It boots as a UEFI program, translates arm64e code to x86-64, includes a Metal driver for NVIDIA GPUs, and models Apple-silicon hardware (presented as an M2 Mac mini). See `README.md` for supported hardware and user-facing instructions.
 
 ### Top-level layout
 
@@ -77,18 +77,3 @@ Notes observed locally:
 - `crates/stela-driver-net/` - network driver implementations.
 - `crates/stela-boot-core/src/` - boot-core helpers (new helpers should be placed here when shared/testable, with unit tests when practical).
 
-## PR #12 (reece-builds/Stela-Mods) testability note (local hardware)
-
-PR checked: https://github.com/reece-builds/Stela-Mods/pull/12 ("fix(network): log the host adapter's state when the guest's frames stop", commit `c59ea3d`).
-
-What it changes (from patch): adds `stela-boot-core/src/guest_network.rs` (`starved()` based on counter deltas) with unit tests, exports it from `stela-boot-core/src/lib.rs`, and updates `crates/stela-boot/src/engine/network.rs` to log adapter state when the guest sends but receives nothing since the last report. **Logging-only; receive path unchanged.**
-
-Local hardware relevance (observed on this machine):
-- NIC: **Killer E2600 Gigabit Ethernet Controller** (PCI `VEN_10EC&DEV_2600&SUBSYS_157E1025&REV_21`, Realtek, link up) - this matches the PR/issue hardware family (RTL8168H / Killer E2600, DEV_2600).
-- System: Windows 11 IoT Enterprise LTSC (10.0.26100), Intel i7-12700F, 48 GB RAM, NVIDIA RTX 3070 (RTX 30-series is a supported GPU class per README), NVMe disks.
-- WSL2 available; native Windows Rust toolchain not installed.
-
-Conclusion:
-- **Hardware match: yes** (the target NIC is present).
-- **Static/unit-test verification: plausible** (the PR adds pure Rust unit tests in `stela-boot-core`; running them requires a Rust toolchain/appropriate target setup).
-- **End-to-end runtime validation of the reported macOS DHCP stall: only possible by booting this machine into Stela with the patched build and a macOS guest setup.** This session did not reboot or run Stela; no boot/runtime test was performed. Before any boot test, confirm Secure Boot is off, back up important data, and follow the project's normal install/log collection flow.
