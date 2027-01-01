@@ -27,9 +27,9 @@ pub const GUARD_BYTES: usize = PERIOD_BYTES;
 /// Maximum buffered audio kept ahead of hardware LPIB (~299 ms), leaving an
 /// extra period of guard to avoid max-lead saturation drops.
 pub const MAX_LEAD_BYTES: usize = RING_BYTES - (GUARD_BYTES * 2);
-/// Wall-clock gap above which hardware may have lapped the cyclic ring (~400 ms).
+/// Wall-clock gap above which hardware may have lapped the cyclic ring (~450 ms).
 /// Must be >= ring duration (341 ms) to avoid false stall resets on jitter.
-pub const STALL_US: u64 = 400_000;
+pub const STALL_US: u64 = 450_000;
 
 /// Converts MSB-aligned 32-bit stereo frames (as returned by
 /// `stela_soc::usb::audio::Audio::take`) into interleaved signed 16-bit
@@ -90,8 +90,8 @@ pub const USB_LEAD_FRAMES: usize = RATE as usize * 5 / 50;
 
 /// Frames a USB device's queue may hold before the guest's newest frames are
 /// dropped, so a device clock slower than the guest's cannot grow the delay
-/// without bound (220 ms at 48 kHz).
-pub const USB_MAX_FRAMES: usize = RATE as usize * 11 / 50;
+/// without bound (192 ms at 48 kHz).
+pub const USB_MAX_FRAMES: usize = RATE as usize * 192 / 1000;
 
 /// Whether the guest's newest frames join a USB device's queue that already
 /// holds `queued` frames: past [`USB_MAX_FRAMES`] they are dropped instead.
@@ -418,7 +418,7 @@ mod tests {
     #[test]
     fn usb_queue_keeps_a_lead_of_silence_and_caps_the_delay() {
         assert_eq!(USB_LEAD_FRAMES, 4800);
-        assert_eq!(USB_MAX_FRAMES, 10560);
+        assert_eq!(USB_MAX_FRAMES, 9216);
         assert_eq!(usb_silence_frames(0), USB_LEAD_FRAMES);
         assert_eq!(usb_silence_frames(1000), 3800);
         assert_eq!(usb_silence_frames(USB_LEAD_FRAMES), 0);

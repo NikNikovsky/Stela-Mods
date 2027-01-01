@@ -842,7 +842,7 @@ pub(super) fn set_receive_core(apic: u64) {
 
 /// Frames read from the host adapter in one service turn at most, outside
 /// the devices' lock: the rest wait in the adapter's ring.
-const RECEIVE_BURST: usize = 128;
+const RECEIVE_BURST: usize = 96;
 
 impl GuestNetwork {
     /// The first adapter left in `links` with carrier now, else the first
@@ -888,7 +888,7 @@ impl GuestNetwork {
             dhcp: Default::default(),
             opened: output::now(),
             last_receive: 0,
-            receive_poll_ms: 2,
+            receive_poll_ms: 4,
         })
     }
 
@@ -922,7 +922,7 @@ impl GuestNetwork {
         if self.carrier.replace(effective) != Some(effective) {
             if effective {
                 // Re-probe quickly after link-up for DHCP/NAS responsiveness.
-                self.receive_poll_ms = 1;
+                self.receive_poll_ms = 2;
                 self.last_receive = 0;
             } else {
                 self.receive_poll_ms = 8;
@@ -963,7 +963,7 @@ impl GuestNetwork {
         if self.up != Some(up) {
             self.up = Some(up);
             if up {
-                self.receive_poll_ms = 1;
+                self.receive_poll_ms = 2;
                 self.last_receive = 0;
             }
             let counters = status.map(|(_, counters)| counters).unwrap_or_default();
@@ -1109,7 +1109,7 @@ impl GuestNetwork {
         }
         if !got {
             // Idle backoff to avoid starving guest/host when NIC is quiet.
-            self.receive_poll_ms = 4;
+            self.receive_poll_ms = 5;
         } else if self.received.len() >= RECEIVE_BURST {
             // Burst filled: poll quickly for throughput (NAS/video), but yield 1ms.
             self.receive_poll_ms = 1;
@@ -1178,7 +1178,7 @@ impl GuestNetwork {
             && self.up != Some(false)
         {
             // A response is likely (SMB/NAS/video request); poll RX promptly.
-            self.receive_poll_ms = 1;
+            self.receive_poll_ms = 2;
             self.last_receive = 0;
         }
         reusable
