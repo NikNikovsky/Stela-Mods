@@ -373,7 +373,8 @@ pub fn queue_serial() {
 /// waiting for the port or another processor: safe from the firmware
 /// timer's callback.
 pub fn pump_serial() {
-    if !crate::serial::present() || !SERIAL_QUEUED.load(Ordering::Acquire)
+    if !crate::serial::present()
+        || !SERIAL_QUEUED.load(Ordering::Acquire)
         || WRITING
             .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
             .is_err()
@@ -399,7 +400,8 @@ pub fn send_queued() -> bool {
 
 /// [`send_queued`], from a processor whose guest `waits` or not.
 fn send_burst(waits: bool) -> bool {
-    if !crate::serial::present() || !SERIAL_QUEUED.load(Ordering::Acquire)
+    if !crate::serial::present()
+        || !SERIAL_QUEUED.load(Ordering::Acquire)
         || SENDING
             .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
             .is_err()

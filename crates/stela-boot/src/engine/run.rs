@@ -2700,8 +2700,11 @@ impl Heartbeat {
             output::arguments(format_args!("{lookups}\n"));
             output::arguments(format_args!("{paths}\n"));
             output::arguments(format_args!("{itlb}\n"));
-            static PES_REPORT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-            let emit_pes = PES_REPORT.fetch_add(1, core::sync::atomic::Ordering::Relaxed).is_multiple_of(6);
+            static PES_REPORT: core::sync::atomic::AtomicU32 =
+                core::sync::atomic::AtomicU32::new(0);
+            let emit_pes = PES_REPORT
+                .fetch_add(1, core::sync::atomic::Ordering::Relaxed)
+                .is_multiple_of(6);
             if emit_pes {
                 output::arguments(format_args!("{itlb_sources}\n"));
             }

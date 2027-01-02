@@ -1454,7 +1454,8 @@ impl HostAcpi {
     ) -> Option<T> {
         // SAFETY: this permanent provider is held by the leaked Session.
         let provider = unsafe { &*self.provider };
-        let timeout = u64::from(AML_BOUND_MS.load(core::sync::atomic::Ordering::Relaxed)) * 1000 + 1_000_000;
+        let timeout =
+            u64::from(AML_BOUND_MS.load(core::sync::atomic::Ordering::Relaxed)) * 1000 + 1_000_000;
         match provider.executor.call_owned(timeout, move || {
             bounded(what, then, || {
                 // SAFETY: as above.

@@ -191,7 +191,8 @@ impl HostAudio {
             return None;
         };
         let location = host.location.clone();
-        let bridge = RingBridge::new_with_max(info.ring_bytes, target_lead_bytes(), max_lead_bytes());
+        let bridge =
+            RingBridge::new_with_max(info.ring_bytes, target_lead_bytes(), max_lead_bytes());
         Some(Self::new(
             Sink::Hda {
                 host: Some(host),
@@ -378,7 +379,8 @@ impl HostAudio {
             self.location, host.location
         ));
         self.location = host.location.clone();
-        let bridge = RingBridge::new_with_max(info.ring_bytes, target_lead_bytes(), max_lead_bytes());
+        let bridge =
+            RingBridge::new_with_max(info.ring_bytes, target_lead_bytes(), max_lead_bytes());
         let old = core::mem::replace(
             &mut self.sink,
             Sink::Hda {

@@ -67,11 +67,7 @@ pub(in crate::engine) fn load(
     super::super::aml::set_aml_bound_ms(previous);
 }
 
-fn load_inner(
-    session: &'static Session,
-    adapters: &[Adapter],
-    companions: &[(Address, String)],
-) {
+fn load_inner(session: &'static Session, adapters: &[Adapter], companions: &[(Address, String)]) {
     for adapter in adapters.iter().filter(|a| a.vendor == Vendor::Nvidia) {
         let address = adapter.address;
         let found = companions
