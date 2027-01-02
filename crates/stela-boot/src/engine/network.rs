@@ -1023,9 +1023,7 @@ impl GuestNetwork {
             given: counters.to_guest + counters.filtered + counters.overflowed,
         };
         let before = self.reported;
-        let changed = now != before
-            || self.up.is_none()
-            || self.carrier.is_none();
+        let changed = now != before || self.up.is_none() || self.carrier.is_none();
         if changed {
             output::arguments(format_args!(
                 "GUEST NETWORK frames link={link} host_link={host_link} to_host={} to_guest={} drops={} \
@@ -1080,7 +1078,8 @@ impl GuestNetwork {
         // Rate-limit polling: network service can run very often; each poll
         // touches NIC MMIO. Adaptive delay avoids broken future-timestamp backoff.
         let now = output::now();
-        if self.last_receive != 0 && output::millis_since(self.last_receive) < self.receive_poll_ms {
+        if self.last_receive != 0 && output::millis_since(self.last_receive) < self.receive_poll_ms
+        {
             return;
         }
         self.last_receive = now;
@@ -1172,11 +1171,7 @@ impl GuestNetwork {
             }
             reusable = self.unsent.pop_front();
         }
-        if sent
-            && self.unsent.is_empty()
-            && self.carrier != Some(false)
-            && self.up != Some(false)
-        {
+        if sent && self.unsent.is_empty() && self.carrier != Some(false) && self.up != Some(false) {
             // A response is likely (SMB/NAS/video request); poll RX promptly.
             self.receive_poll_ms = 2;
             self.last_receive = 0;
