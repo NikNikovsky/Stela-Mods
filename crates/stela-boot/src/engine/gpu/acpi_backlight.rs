@@ -50,6 +50,22 @@ pub(in crate::engine) fn load(
     adapters: &[Adapter],
     companions: &[(Address, String)],
 ) {
+    let previous = super::super::aml::aml_bound_ms();
+    let tuned = stela_boot_core::tuning::gpu_acpi_timeout_ms();
+    super::super::aml::set_aml_bound_ms(tuned);
+    output::arguments(format_args!(
+        "GPU ACPI bound {} ms (default restore {} ms)\n",
+        tuned, previous
+    ));
+    load_inner(session, adapters, companions);
+    super::super::aml::set_aml_bound_ms(previous);
+}
+
+fn load_inner(
+    session: &'static Session,
+    adapters: &[Adapter],
+    companions: &[(Address, String)],
+) {
     for adapter in adapters.iter().filter(|a| a.vendor == Vendor::Nvidia) {
         let address = adapter.address;
         let found = companions

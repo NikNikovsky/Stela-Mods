@@ -77,15 +77,19 @@ const PCI_DATA: u16 = 0xcfc;
 /// The header [`allocate`] keeps before each allocation: its layout's size.
 const HEADER: usize = 16;
 /// How long one call into the firmware's AML may run ([`bounded`]).
-/// Default is 2s: enough for normal tables/methods but avoids the 10s stall
-/// seen on broken GPU _DSM paths. Tunable via `\EFI\stela\tuning.cfg`.
-const DEFAULT_AML_BOUND_MS: u32 = 2_000;
+/// Default remains 10s for general firmware AML; GPU ACPI probing temporarily
+/// lowers this (see gpu/acpi_backlight.rs) to avoid the 10s desktop _DSM stall.
+const DEFAULT_AML_BOUND_MS: u32 = 10_000;
 static AML_BOUND_MS: core::sync::atomic::AtomicU32 =
     core::sync::atomic::AtomicU32::new(DEFAULT_AML_BOUND_MS);
 
 /// Set the AML bound (milliseconds), clamped to a safe range.
 pub(crate) fn set_aml_bound_ms(ms: u32) {
     AML_BOUND_MS.store(ms.clamp(100, 10_000), core::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn aml_bound_ms() -> u32 {
+    AML_BOUND_MS.load(core::sync::atomic::Ordering::Relaxed)
 }
 
 /// `call` into the firmware's AML under the configured bound, and whether it

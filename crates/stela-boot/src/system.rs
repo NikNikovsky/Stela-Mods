@@ -314,7 +314,8 @@ fn inputs(options: &[u8], mut volume: FileSystem) -> Result<Inputs> {
             if let Ok(tuning_text) = core::str::from_utf8(&bytes) {
                 let tuning = stela_boot_core::tuning::Tuning::parse(tuning_text);
                 tuning.apply_global();
-                crate::engine::aml::set_aml_bound_ms(tuning.gpu_acpi_timeout_ms);
+                // GPU ACPI timeout is applied only around GPU ACPI probing to avoid
+                // breaking general firmware AML loads.
                 output::arguments(format_args!(
                     "TUNING loaded gpu_acpi_timeout_ms={} net_rx_poll_ms={}/{}/{} burst={} tx_nudge_ms={} audio_lead_ms={}/{} audio_pending={}\n",
                     tuning.gpu_acpi_timeout_ms,
