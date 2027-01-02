@@ -101,6 +101,7 @@ impl Ring {
 
     /// Reset a transmit ring after a chip reset. Pending in-flight frames are
     /// dropped.
+    #[allow(dead_code)]
     pub fn reset_transmit(&mut self) {
         self.next = 0;
         self.initialize(false);

@@ -66,9 +66,13 @@ impl Tuning {
             let value = value.trim();
             match key {
                 "gpu_acpi_probe" => {
-                    if let Ok(v) = value.parse::<u32>() { t.gpu_acpi_probe = v != 0; }
-                    else if value == "true" || value == "1" { t.gpu_acpi_probe = true; }
-                    else if value == "false" || value == "0" { t.gpu_acpi_probe = false; }
+                    if let Ok(v) = value.parse::<u32>() {
+                        t.gpu_acpi_probe = v != 0;
+                    } else if value == "true" || value == "1" {
+                        t.gpu_acpi_probe = true;
+                    } else if value == "false" || value == "0" {
+                        t.gpu_acpi_probe = false;
+                    }
                 }
                 "gpu_acpi_timeout_ms" => {
                     if let Ok(v) = value.parse::<u32>() {
@@ -169,16 +173,36 @@ impl Tuning {
     }
 }
 
-pub fn gpu_acpi_probe() -> bool { GPU_ACPI_PROBE.load(Ordering::Relaxed) != 0 }
-pub fn gpu_acpi_timeout_ms() -> u32 { GPU_ACPI_TIMEOUT_MS.load(Ordering::Relaxed) }
-pub fn net_rx_poll_active_ms() -> u64 { NET_RX_POLL_ACTIVE_MS.load(Ordering::Relaxed) }
-pub fn net_rx_poll_idle_ms() -> u64 { NET_RX_POLL_IDLE_MS.load(Ordering::Relaxed) }
-pub fn net_rx_poll_partial_ms() -> u64 { NET_RX_POLL_PARTIAL_MS.load(Ordering::Relaxed) }
-pub fn net_rx_burst_max() -> usize { NET_RX_BURST_MAX.load(Ordering::Relaxed) }
-pub fn net_tx_nudge_ms() -> u64 { NET_TX_NUDGE_MS.load(Ordering::Relaxed) }
-pub fn audio_target_lead_ms() -> u32 { AUDIO_TARGET_LEAD_MS.load(Ordering::Relaxed) }
-pub fn audio_max_lead_ms() -> u32 { AUDIO_MAX_LEAD_MS.load(Ordering::Relaxed) }
-pub fn audio_max_pending_frames() -> usize { AUDIO_MAX_PENDING_FRAMES.load(Ordering::Relaxed) }
+pub fn gpu_acpi_probe() -> bool {
+    GPU_ACPI_PROBE.load(Ordering::Relaxed) != 0
+}
+pub fn gpu_acpi_timeout_ms() -> u32 {
+    GPU_ACPI_TIMEOUT_MS.load(Ordering::Relaxed)
+}
+pub fn net_rx_poll_active_ms() -> u64 {
+    NET_RX_POLL_ACTIVE_MS.load(Ordering::Relaxed)
+}
+pub fn net_rx_poll_idle_ms() -> u64 {
+    NET_RX_POLL_IDLE_MS.load(Ordering::Relaxed)
+}
+pub fn net_rx_poll_partial_ms() -> u64 {
+    NET_RX_POLL_PARTIAL_MS.load(Ordering::Relaxed)
+}
+pub fn net_rx_burst_max() -> usize {
+    NET_RX_BURST_MAX.load(Ordering::Relaxed)
+}
+pub fn net_tx_nudge_ms() -> u64 {
+    NET_TX_NUDGE_MS.load(Ordering::Relaxed)
+}
+pub fn audio_target_lead_ms() -> u32 {
+    AUDIO_TARGET_LEAD_MS.load(Ordering::Relaxed)
+}
+pub fn audio_max_lead_ms() -> u32 {
+    AUDIO_MAX_LEAD_MS.load(Ordering::Relaxed)
+}
+pub fn audio_max_pending_frames() -> usize {
+    AUDIO_MAX_PENDING_FRAMES.load(Ordering::Relaxed)
+}
 
 #[cfg(test)]
 mod tests {
@@ -191,7 +215,9 @@ mod tests {
     }
     #[test]
     fn clamps_and_ignores_unknown() {
-        let t = Tuning::parse("gpu_acpi_timeout_ms=1\nnet_rx_poll_active_ms=999\nunknown=42\naudio_max_lead_ms=10\n");
+        let t = Tuning::parse(
+            "gpu_acpi_timeout_ms=1\nnet_rx_poll_active_ms=999\nunknown=42\naudio_max_lead_ms=10\n",
+        );
         assert_eq!(t.gpu_acpi_timeout_ms, 100);
         assert_eq!(t.net_rx_poll_active_ms, 100);
         assert_eq!(t.audio_max_lead_ms, t.audio_target_lead_ms);

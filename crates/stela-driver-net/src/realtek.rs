@@ -1088,7 +1088,11 @@ impl Link for Realtek {
             self.signalled,
         );
         let hardware = Hardware::new(&self.device, &self.clock, self.revision, self.function);
-        Some(format!("{line} rx_restarts={} {}", self.rx_restarts, phy_line(&hardware, &self.warnings)))
+        Some(format!(
+            "{line} rx_restarts={} {}",
+            self.rx_restarts,
+            phy_line(&hardware, &self.warnings)
+        ))
     }
     fn receive(&mut self) -> Result<Option<Vec<u8>>, LinkError> {
         self.receive_frame(<[u8]>::to_vec)
@@ -1158,7 +1162,7 @@ impl Realtek {
         if pending == 0 {
             static IDLE_POLL: core::sync::atomic::AtomicU16 = core::sync::atomic::AtomicU16::new(0);
             let n = IDLE_POLL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-            if n % 64 == 0 {
+            if n.is_multiple_of(64) {
                 let now = self.clock.now();
                 let taken = self.receive.taken;
                 if taken != self.last_rx_taken {

@@ -51,7 +51,9 @@ pub(in crate::engine) fn load(
     companions: &[(Address, String)],
 ) {
     if !stela_boot_core::tuning::gpu_acpi_probe() {
-        output::line("GPU ACPI probe disabled by tuning (gpu_acpi_probe=0)");
+        output::arguments(format_args!(
+            "GPU ACPI probe disabled by tuning (gpu_acpi_probe=0)\n"
+        ));
         return;
     }
     let previous = super::super::aml::aml_bound_ms();
