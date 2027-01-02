@@ -1,0 +1,55 @@
+﻿name: temp-test-build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-test-exe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Install deps
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends clang lld llvm mingw-w64 pkg-config python3 meson ninja-build cmake make git
+          rustup toolchain install
+          rustup target add x86_64-unknown-uefi x86_64-pc-windows-gnu
+          rustc --version
+
+      - name: Fetch upstream sources
+        run: cargo xtask gpu fetch
+
+      - name: Build stela.efi (release, nvk)
+        env:
+          STELA_RELEASE: "1"
+        run: |
+          cargo xtask boot build --release
+          efi=target/boot/x86_64-unknown-uefi/release/stela-deploy.efi
+          [[ "$(head -c 2 "$efi")" == MZ ]] || { echo "::error::$efi is not a PE image"; exit 1; }
+          mkdir -p dist
+          cp "$efi" dist/stela.efi
+
+      - name: Build Windows stela.exe
+        env:
+          STELA_EFI: ${{ github.workspace }}/dist/stela.efi
+        run: |
+          cargo build --release --locked -p stela-cli --target x86_64-pc-windows-gnu
+          cp target/x86_64-pc-windows-gnu/release/stela.exe dist/stela.exe
+          ls -lh dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stela-test-windows
+          path: |
+            dist/stela.exe
+            dist/stela.efi
+          if-no-files-found: error
