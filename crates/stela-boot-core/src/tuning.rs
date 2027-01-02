@@ -9,6 +9,9 @@ pub const FILE_NAME: &str = "tuning.cfg";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tuning {
+    /// Probe GPU ACPI (_DSM/_DOD/JT/NVOP) for backlight/panel info.
+    /// Disable on desktops to avoid long ACPI DSM timeouts (default: true).
+    pub gpu_acpi_probe: bool,
     pub gpu_acpi_timeout_ms: u32,
     pub net_rx_poll_active_ms: u64,
     pub net_rx_poll_idle_ms: u64,
@@ -23,6 +26,7 @@ pub struct Tuning {
 impl Default for Tuning {
     fn default() -> Self {
         Self {
+            gpu_acpi_probe: true,
             gpu_acpi_timeout_ms: 2_000,
             net_rx_poll_active_ms: 1,
             net_rx_poll_idle_ms: 6,
@@ -36,6 +40,7 @@ impl Default for Tuning {
     }
 }
 
+static GPU_ACPI_PROBE: AtomicU32 = AtomicU32::new(1);
 static GPU_ACPI_TIMEOUT_MS: AtomicU32 = AtomicU32::new(2_000);
 static NET_RX_POLL_ACTIVE_MS: AtomicU64 = AtomicU64::new(1);
 static NET_RX_POLL_IDLE_MS: AtomicU64 = AtomicU64::new(6);
@@ -60,6 +65,11 @@ impl Tuning {
             let key = key.trim();
             let value = value.trim();
             match key {
+                "gpu_acpi_probe" => {
+                    if let Ok(v) = value.parse::<u32>() { t.gpu_acpi_probe = v != 0; }
+                    else if value == "true" || value == "1" { t.gpu_acpi_probe = true; }
+                    else if value == "false" || value == "0" { t.gpu_acpi_probe = false; }
+                }
                 "gpu_acpi_timeout_ms" => {
                     if let Ok(v) = value.parse::<u32>() {
                         t.gpu_acpi_timeout_ms = v.clamp(100, 10_000);
@@ -115,6 +125,7 @@ impl Tuning {
     }
 
     pub fn apply_global(&self) {
+        GPU_ACPI_PROBE.store(if self.gpu_acpi_probe { 1 } else { 0 }, Ordering::Relaxed);
         GPU_ACPI_TIMEOUT_MS.store(self.gpu_acpi_timeout_ms, Ordering::Relaxed);
         NET_RX_POLL_ACTIVE_MS.store(self.net_rx_poll_active_ms, Ordering::Relaxed);
         NET_RX_POLL_IDLE_MS.store(self.net_rx_poll_idle_ms, Ordering::Relaxed);
@@ -128,6 +139,7 @@ impl Tuning {
 
     pub fn from_global() -> Self {
         Self {
+            gpu_acpi_probe: GPU_ACPI_PROBE.load(Ordering::Relaxed) != 0,
             gpu_acpi_timeout_ms: GPU_ACPI_TIMEOUT_MS.load(Ordering::Relaxed),
             net_rx_poll_active_ms: NET_RX_POLL_ACTIVE_MS.load(Ordering::Relaxed),
             net_rx_poll_idle_ms: NET_RX_POLL_IDLE_MS.load(Ordering::Relaxed),
@@ -142,7 +154,8 @@ impl Tuning {
 
     pub fn to_string_pretty(&self) -> String {
         format!(
-            "# Stela tuning (loaded at boot from \\EFI\\stela\\tuning.cfg)\n# Unknown keys are ignored. Delete file to restore defaults.\ngpu_acpi_timeout_ms={}\nnet_rx_poll_active_ms={}\nnet_rx_poll_idle_ms={}\nnet_rx_poll_partial_ms={}\nnet_rx_burst_max={}\nnet_tx_nudge_ms={}\naudio_target_lead_ms={}\naudio_max_lead_ms={}\naudio_max_pending_frames={}\n",
+            "# Stela tuning (loaded at boot from \\EFI\\stela\\tuning.cfg)\n# Unknown keys are ignored. Delete file to restore defaults.\ngpu_acpi_probe={}\ngpu_acpi_timeout_ms={}\nnet_rx_poll_active_ms={}\nnet_rx_poll_idle_ms={}\nnet_rx_poll_partial_ms={}\nnet_rx_burst_max={}\nnet_tx_nudge_ms={}\naudio_target_lead_ms={}\naudio_max_lead_ms={}\naudio_max_pending_frames={}\n",
+            if self.gpu_acpi_probe { 1 } else { 0 },
             self.gpu_acpi_timeout_ms,
             self.net_rx_poll_active_ms,
             self.net_rx_poll_idle_ms,
@@ -156,6 +169,7 @@ impl Tuning {
     }
 }
 
+pub fn gpu_acpi_probe() -> bool { GPU_ACPI_PROBE.load(Ordering::Relaxed) != 0 }
 pub fn gpu_acpi_timeout_ms() -> u32 { GPU_ACPI_TIMEOUT_MS.load(Ordering::Relaxed) }
 pub fn net_rx_poll_active_ms() -> u64 { NET_RX_POLL_ACTIVE_MS.load(Ordering::Relaxed) }
 pub fn net_rx_poll_idle_ms() -> u64 { NET_RX_POLL_IDLE_MS.load(Ordering::Relaxed) }

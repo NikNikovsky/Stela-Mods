@@ -50,6 +50,10 @@ pub(in crate::engine) fn load(
     adapters: &[Adapter],
     companions: &[(Address, String)],
 ) {
+    if !stela_boot_core::tuning::gpu_acpi_probe() {
+        output::line("GPU ACPI probe disabled by tuning (gpu_acpi_probe=0)");
+        return;
+    }
     let previous = super::super::aml::aml_bound_ms();
     let tuned = stela_boot_core::tuning::gpu_acpi_timeout_ms();
     super::super::aml::set_aml_bound_ms(tuned);
